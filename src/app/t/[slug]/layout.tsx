@@ -1,10 +1,36 @@
 "use client";
 
-import { Suspense } from "react";
-import { Lock } from "lucide-react";
+import { Suspense, useState } from "react";
+import { Clock, Lock } from "lucide-react";
 import { Sidebar } from "@/components/shell/sidebar";
 import { DotsLoader, LoadingBlock } from "@/components/ui/primitives";
 import { SessionProvider, useSession } from "@/lib/client/session";
+
+const DAY = 86_400_000;
+
+/** "Your free trial ends in N days" while a trial is running. */
+function TrialBanner() {
+  const { readOnly, org } = useSession();
+  const [now] = useState(() => Date.now());
+  if (readOnly || org.status !== "TRIAL" || !org.trialEndsAt) return null;
+  const ends = new Date(org.trialEndsAt);
+  const days = Math.max(0, Math.ceil((ends.getTime() - now) / DAY));
+  const soon = days <= 3;
+  const when = days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+  return (
+    <div
+      className={`mb-4 flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-medium print:hidden ${
+        soon ? "border-amber-200 bg-amber-50 text-amber-800" : "border-[#044d73]/15 bg-[#044d73]/5 text-[#044d73]"
+      }`}
+    >
+      <Clock className="h-4 w-4 shrink-0" />
+      <span>
+        Your free trial ends {when} ({ends.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}). After that you can still view
+        your data, but changes need an active plan — contact us to activate it.
+      </span>
+    </div>
+  );
+}
 
 function ReadOnlyBanner() {
   const { readOnly, org } = useSession();
@@ -32,6 +58,7 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
         <Sidebar />
         <main className="min-w-0 flex-1 p-3.5 pt-[4.5rem] sm:p-5 sm:pt-[4.5rem] md:p-6 md:pt-6 print:m-0 print:w-full print:p-0">
           <ReadOnlyBanner />
+          <TrialBanner />
           <Suspense fallback={<LoadingBlock />}>{children}</Suspense>
         </main>
       </div>

@@ -30,6 +30,12 @@ see. There is no POS screen. Purchase orders and serial numbers still exist in
 the API and database but have no screens. A bill or invoice with returns can't be
 edited or deleted until its returns are deleted.
 
+There is no public sign-up. The super admin signs in at `/platform`, adds each
+business with its owner's first login (on a free trial or active straight away),
+and manages trials, suspensions and their own account under Settings. Shops on a
+trial see how many days are left; when it ends they become view-only until the
+super admin activates them.
+
 ## Local development
 
 Requirements: Node 20+, pnpm, PostgreSQL 16+, Redis.
@@ -38,7 +44,7 @@ Requirements: Node 20+, pnpm, PostgreSQL 16+, Redis.
 pnpm install
 cp .env.example .env          # fill in DATABASE_URL and secrets
 pnpm db:migrate               # create tables in your RIMS database
-pnpm db:seed                  # permissions, system roles, optional super admin
+pnpm db:seed                  # permissions, system roles, the super admin (SEED_SUPER_ADMIN_*)
 pnpm dev
 ```
 
@@ -56,24 +62,25 @@ Pharmacy IMS database.
 ## Testing
 
 `pnpm test:e2e` runs the end-to-end API suites in `tests/e2e/` against a running
-server. They sign up throwaway businesses and post real documents, so use a
+server. They have the super admin add throwaway businesses and post real documents, so use a
 **separate, empty database** — never one with real data. The runner refuses any
 host other than localhost unless `E2E_ALLOW_REMOTE=1`.
 
 ```bash
 # terminal 1 — a dev server on a throwaway database
-DATABASE_URL=postgresql://USER@localhost:5432/rims_test RATE_LIMIT_SKIP=register,login-ip pnpm dev
-# terminal 2
+DATABASE_URL=postgresql://USER@localhost:5432/rims_test RATE_LIMIT_SKIP=login-ip pnpm dev
+# terminal 2 — a local test super admin (from pnpm db:seed) adds the test businesses
+export E2E_PLATFORM_EMAIL=... E2E_PLATFORM_PASSWORD=...
 E2E_BASE_URL=http://localhost:3000 pnpm test:e2e          # all suites
 E2E_BASE_URL=http://localhost:3000 pnpm test:e2e hardening  # one suite
 ```
 
 | Suite | Covers |
 |---|---|
-| `core` | Sign-up, settings, catalogue, purchases, POS (decimal, serial, split tender), credit limits, returns, ledger, adjustments, transfers, reports, read-only staff, tenant isolation |
+| `core` | Super admin adds businesses (no public sign-up), settings, catalogue, purchases, POS (decimal, serial, split tender), credit limits, returns, ledger, adjustments, transfers, reports, read-only staff, tenant isolation |
 | `documents` | PO → partial receipt, payment voids, purchase returns, voids, store credit, outstanding |
 | `integration` | Dashboard counts vs stock filters, reorder suggestions, product links on document lines |
-| `hardening` | Token tampering, refresh-token replay and the two-tab race, login throttling, spoofed `X-Forwarded-For`, Manager/Viewer permissions, deactivated staff, concurrent sales of the last unit, gap-free numbering under load, bad input, suspended and expired-trial shops |
+| `hardening` | Token tampering, refresh-token replay and the two-tab race, login throttling, spoofed `X-Forwarded-For`, Manager/Viewer permissions, deactivated staff, concurrent sales of the last unit, gap-free numbering under load, bad input, suspended and expired-trial shops, platform admin settings |
 | `isolation` | Every route that takes an id, called by another business: all must answer 404 and change nothing |
 | `edit-delete` | Editing and deleting bills and invoices, with stock and balances following |
 | `vouchers` | The Purchase and Sales screens: batches, cash/credit, status and part payments, party ledger statement |
@@ -81,8 +88,8 @@ E2E_BASE_URL=http://localhost:3000 pnpm test:e2e hardening  # one suite
 | `returns` | Purchase and sales returns from the bill/invoice: refund, credit note, store credit, settle later, delete, edit guard |
 | `expenses` | The Expense screen: categories, add/edit/delete, filters |
 
-The suspended / expired-trial checks need a local test super admin: set
-`E2E_PLATFORM_EMAIL` and `E2E_PLATFORM_PASSWORD` (they are skipped otherwise).
+Every suite needs that local test super admin (`E2E_PLATFORM_EMAIL` and
+`E2E_PLATFORM_PASSWORD`), because only the super admin can add a business.
 
 ## Database design
 

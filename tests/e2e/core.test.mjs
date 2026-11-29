@@ -1,17 +1,21 @@
-import { check, client, near, run, suite } from "./lib.mjs";
+import { check, client, near, newShop, platform, run, suite } from "./lib.mjs";
 
 suite("Core flows", async () => {
-  const A = client("A");
   console.log("\n# auth");
-  const email = `owner-${run}@example.test`;
-  const reg = await A.ok("POST", "/api/auth/register", {
-    businessName: "Test Mart", businessType: "GROCERY", ownerName: "Owner One", email, password: "Passw0rd123",
+  const { c: A, reg, created, email } = await newShop("Owner", {
+    businessName: "Test Mart " + run, businessType: "GROCERY", ownerName: "Owner One",
     currencyCode: "NPR", currencySymbol: "Rs.", timezone: "Asia/Kathmandu", taxLabel: "VAT", defaultTaxRate: 13,
   });
-  check("register returns token + org", reg.accessToken && reg.organization?.slug, reg);
+  check("super admin adds a business on trial", created.organization?.slug && reg.accessToken && reg.organization?.slug === created.organization.slug, created);
+  check("new business is on trial", reg.organization?.status === "TRIAL" && !!reg.organization?.trialEndsAt, reg.organization);
   const loc1 = reg.activeLocationId;
-  check("weak password rejected", (await A.post("/api/auth/register", { businessName: "X", ownerName: "Xx", email: `x-${run}@example.test`, password: "short" })).status === 400);
-  check("duplicate email rejected", (await A.post("/api/auth/register", { businessName: "Dup", ownerName: "Dup", email, password: "Passw0rd123" })).status === 409);
+  const P = await platform();
+  check("public sign-up is gone", (await client("anon").post("/api/auth/register", { businessName: "X", ownerName: "Xx", email: `x-${run}@example.test`, password: "Passw0rd123" })).status === 404);
+  check("owners can't add businesses", (await A.post("/api/platform/organizations", { businessName: "Sneaky", ownerName: "Sneak", email: `s-${run}@example.test`, password: "Passw0rd123" })).status === 401);
+  check("weak password rejected", (await P.post("/api/platform/organizations", { businessName: "X", ownerName: "Xx", email: `x-${run}@example.test`, password: "short" })).status === 400);
+  check("duplicate email rejected", (await P.post("/api/platform/organizations", { businessName: "Dup", ownerName: "Dup", email, password: "Passw0rd123" })).status === 409);
+  const active = await P.ok("POST", "/api/platform/organizations", { businessName: "Paid Shop", ownerName: "Paid", email: `paid-${run}@example.test`, password: "Passw0rd123", status: "ACTIVE" });
+  check("a business can start active", (await P.ok("GET", `/api/platform/organizations/${active.organization.id}`)).organization.status === "ACTIVE");
   const bad = client("bad");
   check("wrong password → 401", (await bad.post("/api/auth/login", { email, password: "Wrong1234" })).status === 401);
   const login = await client("A2").ok("POST", "/api/auth/login", { email, password: "Passw0rd123" });
@@ -238,8 +242,7 @@ suite("Core flows", async () => {
   check("viewer cannot see warehouse", (await V.get(`/api/inventory/stock?locationId=${loc2Id}`)).status === 403);
 
   console.log("\n# tenant isolation");
-  const B = client("B");
-  await B.ok("POST", "/api/auth/register", { businessName: "Other Shop", ownerName: "Owner Two", email: `owner2-${run}@example.test`, password: "Passw0rd123" });
+  const { c: B } = await newShop("Owner2", { businessName: "Other Shop " + run, ownerName: "Owner Two" });
   check("tenant B can't read A's sale", (await B.get(`/api/sales/${s1.id}`)).status === 404);
   check("tenant B can't read A's product", (await B.get(`/api/products/${riceP.id}`)).status === 404);
   check("tenant B can't sell A's variant", (await B.post("/api/sales", { items: [{ variantId: teeS, quantity: 1 }], payments: [{ amount: 1000 }] })).status >= 400);

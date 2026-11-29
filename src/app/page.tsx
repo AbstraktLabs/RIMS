@@ -22,9 +22,6 @@ export default function Home() {
           <Link href="/login" className="rounded-full px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-900">
             Sign in
           </Link>
-          <Link href="/register" className="rounded-full bg-zinc-900 px-4 py-2 text-sm font-semibold text-white hover:bg-zinc-700">
-            Start free trial
-          </Link>
         </nav>
       </header>
       <main className="mx-auto max-w-6xl px-5 pb-20">
@@ -36,11 +33,8 @@ export default function Home() {
             Built for groceries, fashion, electronics, cosmetics and every kind of retail — from one counter to many branches.
           </p>
           <div className="mt-8 flex justify-center gap-3">
-            <Link href="/register" className="inline-flex h-12 items-center gap-2 rounded-full bg-[#044d73] px-6 text-sm font-semibold text-white hover:bg-[#033a57]">
-              Create your store <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link href="/login" className="inline-flex h-12 items-center rounded-full border border-slate-200 bg-white px-6 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-              Sign in
+            <Link href="/login" className="inline-flex h-12 items-center gap-2 rounded-full bg-[#044d73] px-6 text-sm font-semibold text-white hover:bg-[#033a57]">
+              Sign in to your store <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         </section>

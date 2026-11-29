@@ -20,7 +20,7 @@ export const businessTypes = [
   "OTHER",
 ] as const;
 
-export const registerSchema = z.object({
+export const createOrganizationSchema = z.object({
   businessName: z.string().trim().min(2).max(255),
   businessType: z.enum(businessTypes).default("GENERAL"),
   ownerName: z.string().trim().min(2).max(255),
@@ -35,8 +35,14 @@ export const registerSchema = z.object({
   calendarSystem: z.enum(["AD", "BS"]).optional(),
   taxLabel: z.string().trim().min(1).max(30).optional(),
   defaultTaxRate: z.coerce.number().min(0).max(100).optional(),
+  status: z.enum(["TRIAL", "ACTIVE"]).default("TRIAL"),
+  trialDays: z.coerce.number().int().min(1).max(365).optional(),
 });
-export type RegisterInput = z.infer<typeof registerSchema>;
+
+export const updatePlatformProfileSchema = z.object({
+  name: z.string().trim().min(2).max(255),
+  email,
+});
 
 export const loginSchema = z.object({ email, password: z.string().min(1).max(128) });
 export type LoginInput = z.infer<typeof loginSchema>;

@@ -1,8 +1,7 @@
 import { and, desc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { organizations, passwordResets, refreshTokens, users } from "@/db/schema";
-import { createTenantDefaults } from "@/db/tenant-defaults";
-import { badRequest, conflict, forbidden, unauthorized } from "@/lib/errors";
+import { passwordResets, refreshTokens, users } from "@/db/schema";
+import { badRequest, forbidden, unauthorized } from "@/lib/errors";
 import {
   getDummyHash,
   hashPassword,
@@ -20,7 +19,6 @@ import { passwordResetMail, sendMail } from "@/lib/email/send";
 import type {
   ChangePasswordInputT,
   LoginInputT,
-  RegisterInputT,
   ResetPasswordInputT,
   UpdateProfileInputT,
   VerifyResetCodeInputT,
@@ -28,30 +26,6 @@ import type {
 import { buildSession, publicSession } from "./session";
 
 const RESET_CODE_TTL_MS = 15 * 60 * 1000;
-
-function slugify(name: string): string {
-  return (
-    name
-      .toLowerCase()
-      .normalize("NFKD")
-      .replace(/[̀-ͯ]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 60) || "store"
-  );
-}
-
-// Sensible starting toggles per business type — all editable in Settings.
-const FEATURE_PRESETS: Record<RegisterInputT["businessType"], Record<string, boolean>> = {
-  GROCERY: { enableBatchTracking: true, enableExpiryTracking: true, enableVariants: true },
-  FOOD: { enableBatchTracking: true, enableExpiryTracking: true, enableVariants: true },
-  COSMETICS: { enableBatchTracking: true, enableExpiryTracking: true, enableVariants: true },
-  FASHION: { enableVariants: true },
-  ELECTRONICS: { enableSerialTracking: true, enableVariants: true },
-  CONVENIENCE: { enableVariants: true, enableExpiryTracking: true, enableBatchTracking: true },
-  GENERAL: { enableVariants: true },
-  OTHER: { enableVariants: true },
-};
 
 async function issueSession(userId: string, activeLocationId: string | null, userAgent: string | null) {
   const session = await buildSession(db, userId, activeLocationId);
@@ -68,75 +42,6 @@ async function issueSession(userId: string, activeLocationId: string | null, use
   const refreshToken = signRefreshToken({ userId, sessionId: row.id });
   await db.update(refreshTokens).set({ tokenHash: sha256(refreshToken) }).where(eq(refreshTokens.id, row.id));
   return { accessToken: signAccessToken(session.claims), refreshToken, session };
-}
-
-export async function register(input: RegisterInputT, userAgent: string | null) {
-  const existing = await db.query.users.findFirst({
-    where: sql`lower(${users.email}) = ${input.email}`,
-    columns: { id: true },
-  });
-  if (existing) throw conflict("An account with this email already exists");
-
-  const trialDays = Number(process.env.TRIAL_DAYS ?? 14);
-  const base = slugify(input.businessName);
-
-  const { userId } = await db.transaction(async (tx) => {
-    // find a free slug: base, base-2, base-3 …
-    const taken = await tx
-      .select({ slug: organizations.slug })
-      .from(organizations)
-      .where(sql`${organizations.slug} = ${base} or ${organizations.slug} like ${base + "-%"}`);
-    const takenSet = new Set(taken.map((t) => t.slug));
-    let slug = base;
-    for (let i = 2; takenSet.has(slug); i++) slug = `${base}-${i}`;
-
-    const [org] = await tx
-      .insert(organizations)
-      .values({
-        name: input.businessName,
-        slug,
-        businessType: input.businessType,
-        status: "TRIAL",
-        trialEndsAt: new Date(Date.now() + trialDays * 86_400_000),
-        email: input.email,
-        phone: input.phone ?? null,
-      })
-      .returning({ id: organizations.id });
-
-    await createTenantDefaults(tx, {
-      organizationId: org.id,
-      settings: {
-        ...FEATURE_PRESETS[input.businessType],
-        ...(input.currencyCode && { currencyCode: input.currencyCode }),
-        ...(input.currencySymbol && { currencySymbol: input.currencySymbol }),
-        ...(input.locale && { locale: input.locale }),
-        ...(input.timezone && { timezone: input.timezone }),
-        ...(input.calendarSystem && { calendarSystem: input.calendarSystem }),
-        ...(input.taxLabel && { taxLabel: input.taxLabel }),
-      },
-      defaultTaxRate:
-        input.defaultTaxRate !== undefined && input.defaultTaxRate > 0
-          ? { name: `${input.taxLabel ?? "VAT"} ${input.defaultTaxRate}%`, rate: String(input.defaultTaxRate) }
-          : undefined,
-    });
-
-    const [user] = await tx
-      .insert(users)
-      .values({
-        organizationId: org.id,
-        name: input.ownerName,
-        email: input.email,
-        phone: input.phone ?? null,
-        passwordHash: await hashPassword(input.password),
-        isOwner: true,
-        emailVerified: true,
-      })
-      .returning({ id: users.id });
-
-    return { userId: user.id };
-  });
-
-  return issueSession(userId, null, userAgent);
 }
 
 export async function login(input: LoginInputT, userAgent: string | null) {

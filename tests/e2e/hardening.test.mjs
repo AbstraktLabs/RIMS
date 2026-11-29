@@ -1,8 +1,6 @@
-import { BASE, check, client, newShop, run, suite } from "./lib.mjs";
+import { BASE, check, client, newShop, platform, run, suite } from "./lib.mjs";
 
 // Security, roles, tenant state, concurrency and bad input.
-// Optional: E2E_PLATFORM_EMAIL / E2E_PLATFORM_PASSWORD (a local test super admin)
-// enables the suspended-shop and expired-trial checks.
 
 suite("Hardening", async () => {
   const { c: A, reg, email } = await newShop("Harden", { defaultTaxRate: 13 });
@@ -165,15 +163,8 @@ suite("Hardening", async () => {
   check("B's lists don't include A's data", (await B.ok("GET", "/api/products")).items.length === 0);
   check("B's dashboard is empty", (await B.ok("GET", "/api/dashboard")).kpis.today.sales === 0);
 
-  const pe = process.env.E2E_PLATFORM_EMAIL;
-  const pp = process.env.E2E_PLATFORM_PASSWORD;
-  if (!pe || !pp) {
-    console.log("\n# suspended / expired shops — skipped (set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD)");
-    return;
-  }
   console.log("\n# suspended / expired shops");
-  const P = client("platform");
-  await P.ok("POST", "/api/platform/login", { email: pe, password: pp });
+  const P = await platform();
   const orgId = reg.organization.id;
   check("tenant token can't use the platform API", (await A.get("/api/platform/organizations")).status === 401);
   await P.ok("PATCH", `/api/platform/organizations/${orgId}`, { status: "SUSPENDED" });
@@ -184,4 +175,14 @@ suite("Hardening", async () => {
   check("expired trial can't write", (await A.post("/api/parties", { name: "Late", partyType: "CUSTOMER" })).status === 403);
   await P.ok("PATCH", `/api/platform/organizations/${orgId}`, { status: "ACTIVE" });
   check("reactivated shop can write again", (await A.post("/api/parties", { name: "Back", partyType: "CUSTOMER" })).status === 201);
+
+  console.log("\n# platform admin settings");
+  const me = (await P.ok("GET", "/api/platform/me")).admin;
+  const renamed = (await P.ok("PATCH", "/api/platform/me", { name: "Renamed Admin", email: me.email })).admin;
+  check("admin can change their name", renamed.name === "Renamed Admin");
+  await P.ok("PATCH", "/api/platform/me", { name: me.name, email: me.email });
+  check("bad email rejected", (await P.patch("/api/platform/me", { name: me.name, email: "not-an-email" })).status === 400);
+  check("wrong current password rejected", (await P.post("/api/platform/change-password", { currentPassword: "Wrong12345", newPassword: "NewPass1234" })).status === 400);
+  check("weak new password rejected", (await P.post("/api/platform/change-password", { currentPassword: "x", newPassword: "short" })).status === 400);
+  check("owners can't use platform settings", (await A.patch("/api/platform/me", { name: "Hacker", email: "h@example.test" })).status === 401);
 });

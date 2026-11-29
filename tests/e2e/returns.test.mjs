@@ -118,6 +118,8 @@ suite("Purchase and sales returns", async () => {
   check("store credit reduces what the customer owes", sc.resolution === "STORE_CREDIT" && near(await balanceOf(cus), 1000), await balanceOf(cus));
   const st = await A.ok("GET", `/api/parties/${cus}/statement`);
   check("statement shows the sales return", st.entries.some((e) => e.type === "SlRt" && near(e.credit, 1000)), st.entries);
+  const stats = (await A.ok("GET", "/api/sale-vouchers/stats")).stats;
+  check("revenue is after returns", near(stats.totalRevenue, 2800) && near(stats.cashRevenue, 1800) && near(stats.creditRevenue, 1000) && stats.totalCount === 2, stats);
 
   console.log("\n# delete sales returns");
   for (const r of listedSr) await A.ok("POST", `/api/sale-returns/${r.id}/void`, {});
