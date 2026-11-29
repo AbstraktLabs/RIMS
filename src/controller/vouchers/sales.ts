@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { parties, payments, saleItems, sales, stockLots } from "@/db/schema";
+import { parties, payments, saleItems, saleReturns, sales, stockLots } from "@/db/schema";
 import type { AuthContext } from "@/lib/api/handler";
 import { badRequest, conflict, notFound } from "@/lib/errors";
 import { num, round2 } from "@/lib/num";
@@ -174,14 +174,16 @@ export async function listSaleVouchers(auth: AuthContext, q: { page: number; lim
 export async function saleVoucherStats(auth: AuthContext) {
   // older sales have no payment type: paid ones count as cash, the rest as credit
   const type = sql`coalesce(${sales.paymentType}, case when ${sales.paymentStatus} = 'PAID' then 'CASH' else 'CREDIT' end)`;
+  // revenue is what was kept: each invoice less its sales returns
+  const net = sql`(${sales.grandTotal} - coalesce((select sum(r.grand_total) from ${saleReturns} r where r.sale_id = ${sales.id} and r.status = 'POSTED'), 0))`;
   const [r] = await db
     .select({
       totalCount: countAll,
-      totalRevenue: sql<string>`coalesce(sum(${sales.grandTotal}), 0)`,
+      totalRevenue: sql<string>`coalesce(sum(${net}), 0)`,
       cashCount: sql<number>`(count(*) filter (where ${type} = 'CASH'))::int`,
-      cashRevenue: sql<string>`coalesce(sum(${sales.grandTotal}) filter (where ${type} = 'CASH'), 0)`,
+      cashRevenue: sql<string>`coalesce(sum(${net}) filter (where ${type} = 'CASH'), 0)`,
       creditCount: sql<number>`(count(*) filter (where ${type} = 'CREDIT'))::int`,
-      creditRevenue: sql<string>`coalesce(sum(${sales.grandTotal}) filter (where ${type} = 'CREDIT'), 0)`,
+      creditRevenue: sql<string>`coalesce(sum(${net}) filter (where ${type} = 'CREDIT'), 0)`,
     })
     .from(sales)
     .where(await scope(auth));
