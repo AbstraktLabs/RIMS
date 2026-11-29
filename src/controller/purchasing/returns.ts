@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, ilike, lte, or, sql } from "drizzle-orm";
+import { and, ne, desc, eq, gte, ilike, lte, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db, type Tx } from "@/db";
 import {
@@ -26,7 +26,7 @@ import type {
 import { todayIn } from "../_shared/dates";
 import { countAll, likePattern, offsetFor, pageOf } from "../_shared/paging";
 import { loadParty } from "../_shared/parties";
-import { recordPayment, refreshPurchasePayment } from "../_shared/payments";
+import { recordPayment, refreshPurchasePayment, voidPaymentsFor } from "../_shared/payments";
 import { nextDocumentNumber } from "../_shared/sequences";
 import { issueStock, loadVariants, receiveStock } from "../_shared/stock";
 import { getSettings, resolveLocationFilter, resolveLocationId } from "../_shared/tenant";
@@ -37,7 +37,7 @@ import { getSettings, resolveLocationFilter, resolveLocationId } from "../_share
 //       REFUND       supplier pays money back (REFUND_FROM_SUPPLIER payment)
 //       CREDIT_NOTE  supplier reduces what we owe (ledger only)
 //       REPLACEMENT  supplier sends the same goods again (stock comes back in)
-//   void (PENDING only) → goods go back into stock
+//   void (not after a replacement) → goods go back into stock, any refund is voided
 
 export async function createPurchaseReturn(auth: AuthContext, input: PurchaseReturnInput) {
   const id = await db.transaction(async (tx) => {
@@ -254,9 +254,12 @@ export async function completePurchaseReturn(auth: AuthContext, id: string, inpu
 export async function voidPurchaseReturn(auth: AuthContext, id: string) {
   await db.transaction(async (tx) => {
     const r = await lockReturn(tx, auth, id);
-    if (r.status !== "PENDING") {
-      throw conflict("Only pending returns can be voided — completed returns are settled with the supplier");
+    if (r.status === "VOID") throw conflict("This return is already void");
+    if (r.status === "COMPLETED" && r.resolution === "REPLACEMENT") {
+      throw conflict("The supplier already sent replacement goods for this return, so it can't be deleted");
     }
+    // a refund or credit note is undone with the return
+    await voidPaymentsFor(tx, { purchaseReturnId: id }, auth.userId);
     const items = await tx.select().from(purchaseReturnItems).where(eq(purchaseReturnItems.purchaseReturnId, id));
     const variants = await loadVariants(
       tx,
@@ -289,6 +292,7 @@ export async function voidPurchaseReturn(auth: AuthContext, id: string) {
       }
     }
     await tx.update(purchaseReturns).set({ status: "VOID" }).where(eq(purchaseReturns.id, id));
+    if (r.purchaseId) await refreshPurchasePayment(tx, r.purchaseId);
   });
   return getPurchaseReturn(auth, id);
 }
@@ -376,7 +380,7 @@ export async function listPurchaseReturns(auth: AuthContext, q: z.infer<typeof p
     eq(purchaseReturns.organizationId, auth.organizationId),
     locationId ? eq(purchaseReturns.locationId, locationId) : undefined,
     q.partyId ? eq(purchaseReturns.partyId, q.partyId) : undefined,
-    q.status ? eq(purchaseReturns.status, q.status) : undefined,
+    q.status === "ACTIVE" ? ne(purchaseReturns.status, "VOID") : q.status ? eq(purchaseReturns.status, q.status) : undefined,
     q.search ? or(ilike(purchaseReturns.number, likePattern(q.search)), ilike(parties.name, likePattern(q.search))) : undefined,
     q.from ? gte(purchaseReturns.returnDate, q.from) : undefined,
     q.to ? lte(purchaseReturns.returnDate, q.to) : undefined,
@@ -393,6 +397,7 @@ export async function listPurchaseReturns(auth: AuthContext, q: z.infer<typeof p
         reason: purchaseReturns.reason,
         partyName: parties.name,
         purchaseNumber: purchases.number,
+        supplierInvoiceNumber: purchases.supplierInvoiceNumber,
         locationName: locations.name,
         createdAt: purchaseReturns.createdAt,
       })

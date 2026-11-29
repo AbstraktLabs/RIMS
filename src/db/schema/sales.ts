@@ -149,9 +149,8 @@ export const saleReturnItems = pgTable(
     saleReturnId: uuid("sale_return_id")
       .notNull()
       .references(() => saleReturns.id, { onDelete: "cascade" }),
-    saleItemId: uuid("sale_item_id")
-      .notNull()
-      .references(() => saleItems.id),
+    // cleared when the invoice is edited after this return was voided
+    saleItemId: uuid("sale_item_id").references(() => saleItems.id, { onDelete: "set null" }),
     variantId: uuid("variant_id")
       .notNull()
       .references(() => productVariants.id),

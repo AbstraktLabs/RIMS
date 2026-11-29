@@ -252,16 +252,18 @@ export async function voidSaleReturn(auth: AuthContext, id: string) {
           allowNegative: false,
           allowExpired: true,
         });
-      } else if (v.trackSerials && item.serialNumbers.length) {
+      } else if (v.trackSerials && item.serialNumbers.length && item.saleItemId) {
         await tx
           .update(serialNumbers)
           .set({ status: "SOLD", locationId: null })
           .where(and(eq(serialNumbers.saleItemId, item.saleItemId), inArray(serialNumbers.serialNumber, item.serialNumbers)));
       }
-      await tx
-        .update(saleItems)
-        .set({ quantityReturned: sql`greatest(${saleItems.quantityReturned} - ${item.quantity}, 0)` })
-        .where(eq(saleItems.id, item.saleItemId));
+      if (item.saleItemId) {
+        await tx
+          .update(saleItems)
+          .set({ quantityReturned: sql`greatest(${saleItems.quantityReturned} - ${item.quantity}, 0)` })
+          .where(eq(saleItems.id, item.saleItemId));
+      }
     }
     await voidPaymentsFor(tx, { saleReturnId: id }, auth.userId);
     await tx.update(saleReturns).set({ status: "VOID" }).where(eq(saleReturns.id, id));
