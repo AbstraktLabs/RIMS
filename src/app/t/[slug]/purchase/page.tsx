@@ -4,7 +4,7 @@ import { useState, useMemo, useRef, useEffect, Fragment, useCallback } from "rea
 import {
   Plus, X, Pencil, Trash2, Search, ChevronDown, ChevronLeft, ChevronRight,
   Receipt, Wallet, CreditCard, Banknote, PackagePlus, Percent, Boxes, Check,
-  AlertCircle, Calendar, RotateCcw, Printer, User, UserPlus, Package,
+  AlertCircle, Calendar, RotateCcw, Printer, User, UserPlus, Package, Undo2,
 } from "lucide-react";
 import { api } from "@/lib/client/http";
 import { useSession } from "@/lib/client/session";
@@ -12,6 +12,8 @@ import { AnimatedStatValue } from "@/components/pharma/animated-stat-value";
 import { DotsLoader } from "@/components/pharma/dots-loader";
 import { TaxInvoiceModal, TaxInvoiceData, InvoiceItem } from "@/components/pharma/TaxInvoiceModal";
 import { PartialPaymentModal } from "@/components/pharma/PartialPaymentModal";
+import { ReturnModal } from "@/components/pharma/ReturnModal";
+import { ReturnsList } from "@/components/pharma/ReturnsList";
 import { AddItemModal, CreatedProductItem } from "@/components/pharma/AddItemModal";
 
 /* ------------------------------------------------------------------ */
@@ -190,6 +192,7 @@ interface PurchaseRecord {
     manufacturingDate: string | null;
     expiryDate: string;
     quantity: number;
+    returnedQuantity?: number;
     purchaseRate: string;
     mrp: string;
     vatApplicable: boolean;
@@ -210,6 +213,9 @@ interface PurchaseRecord {
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
+
+const hasReturns = (p: PurchaseRecord) => p.items.some((i) => (i.returnedQuantity ?? 0) > 0);
+const canReturn = (p: PurchaseRecord) => p.items.some((i) => i.quantity - (i.returnedQuantity ?? 0) > 0.0005);
 
 function emptyBatch(qty: Num = ""): BatchDetails {
   return { batchNo: "", qty, mfgDate: "", expDate: "", mrp: "", salePrice: "", note: "" };
@@ -718,6 +724,10 @@ export default function PurchasePage() {
   const [expandedLineIds, setExpandedLineIds] = useState<string[]>([]);
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [view, setView] = useState<"PURCHASES" | "RETURNS">("PURCHASES");
+  const [returning, setReturning] = useState<PurchaseRecord | null>(null);
+  const [returnsKey, setReturnsKey] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null);
@@ -1144,6 +1154,10 @@ export default function PurchasePage() {
   };
 
   async function openEdit(record: PurchaseRecord) {
+    if (hasReturns(record)) {
+      setNotice(`${record.supplierInvoiceNumber || "This bill"} has goods returned to the supplier. Delete those returns (Purchase Returns tab) before editing it.`);
+      return;
+    }
     setEditingPurchaseId(record.id);
     setSaveError(null);
 
@@ -1545,6 +1559,38 @@ export default function PurchasePage() {
         ))}
       </div>
 
+      {notice && (
+        <div className="flex items-start justify-between gap-3 rounded-lg bg-[#044d73]/5 border border-[#044d73]/20 px-4 py-3 text-xs text-[#044d73] font-medium">
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} className="shrink-0 text-[#044d73]/60 hover:text-[#044d73]"><X className="h-4 w-4" /></button>
+        </div>
+      )}
+
+      {/* Purchases | Returns */}
+      <div className="inline-flex self-start rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
+        {(["PURCHASES", "RETURNS"] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => setView(v)}
+            className={`flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-semibold transition-colors ${view === v ? "bg-[#044d73] text-white" : "text-slate-500 hover:text-[#044d73]"}`}
+          >
+            {v === "PURCHASES" ? <Receipt className="h-4 w-4" /> : <Undo2 className="h-4 w-4" />}
+            {v === "PURCHASES" ? "Purchases" : "Purchase Returns"}
+          </button>
+        ))}
+      </div>
+
+      {view === "RETURNS" ? (
+        <ReturnsList
+          kind="PURCHASE"
+          locationId={locationId}
+          canManage={canManage}
+          currency={currency}
+          refreshKey={returnsKey}
+          onChanged={(m) => { setNotice(m); loadPurchases(); }}
+        />
+      ) : (<>
       {/* Control Actions Panel (Search & Filters) */}
       <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center flex-wrap">
         {/* Search Input */}
@@ -1724,6 +1770,7 @@ export default function PurchasePage() {
                     <td className="py-3 px-4 text-slate-500">{p.purchaseDate}</td>
                     <td className="py-3 px-4 font-semibold text-slate-800 group-hover:text-[#044d73] transition-colors">
                       {p.supplierInvoiceNumber || "—"}
+                      {hasReturns(p) && <span className="ml-1.5 rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-700">Returned</span>}
                     </td>
                     <td className="py-3 px-4">
                       <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold border ${PAYMENT_TYPE_STYLES[p.paymentType]?.badge ?? "bg-slate-50 border-slate-200 text-slate-700"}`}>
@@ -1804,6 +1851,11 @@ export default function PurchasePage() {
                         >
                           <Printer className="w-4 h-4" />
                         </button>
+                        {canManage && canReturn(p) && (
+                          <button type="button" onClick={(e) => { e.stopPropagation(); setReturning(p); }} title="Purchase Return" className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors">
+                            <Undo2 className="w-4 h-4" />
+                          </button>
+                        )}
                         {canManage && <><button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); openEdit(p); }}
@@ -1862,6 +1914,38 @@ export default function PurchasePage() {
           </div>
         )}
       </div>
+
+      </>)}
+
+      {returning && (
+        <ReturnModal
+          kind="PURCHASE"
+          docId={returning.id}
+          docNumber={returning.supplierInvoiceNumber || returning.number || "Purchase"}
+          partyName={returning.party?.name}
+          hasParty={!!returning.party}
+          grandTotal={Number(returning.grandTotal)}
+          paidAmount={getPurchasePaymentInfo(returning).paid}
+          currency={currency}
+          lines={returning.items.map((li) => ({
+            id: li.id,
+            variantId: li.productId,
+            name: products.find((pr) => pr.id === li.productId)?.name || "Item",
+            batchNumber: li.batchNumber,
+            quantity: li.quantity,
+            returnedQuantity: li.returnedQuantity ?? 0,
+            rate: Number(li.purchaseRate),
+            lineTotal: Number(li.lineTotal),
+          }))}
+          onClose={() => setReturning(null)}
+          onDone={(m) => {
+            setReturning(null);
+            setNotice(m);
+            setReturnsKey((k) => k + 1);
+            loadPurchases();
+          }}
+        />
+      )}
 
       {/* Delete Confirmation */}
       {deleteConfirmId && (
@@ -2117,6 +2201,13 @@ export default function PurchasePage() {
                   className="flex items-center gap-1.5 rounded-lg border border-[#044d73]/30 bg-[#044d73]/5 hover:bg-[#044d73]/10 px-4 py-2 text-xs font-semibold text-[#044d73] transition-colors"
                 >
                   <Pencil className="w-3.5 h-3.5" /> Edit Purchase
+                </button>}
+                {canManage && canReturn(viewingPurchase) && <button
+                  type="button"
+                  onClick={() => { const p = viewingPurchase; setViewingPurchase(null); setReturning(p); }}
+                  className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-4 py-2 text-xs font-semibold text-amber-800 transition-colors"
+                >
+                  <Undo2 className="w-3.5 h-3.5" /> Purchase Return
                 </button>}
               </div>
               <button

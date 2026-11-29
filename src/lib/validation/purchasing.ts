@@ -143,5 +143,5 @@ export const purchasesQuery = z.object({
 });
 export const purchaseReturnsQuery = z.object({
   ...docList,
-  status: z.enum(["PENDING", "COMPLETED", "VOID"]).optional(),
+  status: z.enum(["PENDING", "COMPLETED", "VOID", "ACTIVE"]).optional(), // ACTIVE = not void
 });

@@ -4,13 +4,15 @@ import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import {
   Plus, X, Pencil, Trash2, Search, ChevronDown, ChevronLeft, ChevronRight,
   ShoppingCart, Wallet, CreditCard, Banknote, PackageCheck, Percent, Boxes, Check,
-  AlertCircle, User, UserPlus, Printer, Package,
+  AlertCircle, User, UserPlus, Printer, Package, Undo2,
 } from "lucide-react";
 import { api } from "@/lib/client/http";
 import { useSession } from "@/lib/client/session";
 import { AnimatedStatValue } from "@/components/pharma/animated-stat-value";
 import { TaxInvoiceModal, TaxInvoiceData, InvoiceItem } from "@/components/pharma/TaxInvoiceModal";
 import { PartialPaymentModal } from "@/components/pharma/PartialPaymentModal";
+import { ReturnModal } from "@/components/pharma/ReturnModal";
+import { ReturnsList } from "@/components/pharma/ReturnsList";
 
 /* ------------------------------------------------------------------ */
 /* Types — matches the real backend                                    */
@@ -174,6 +176,7 @@ interface SaleRecord {
     productId: string;
     batchId: string;
     quantity: number;
+    returnedQuantity?: number;
     salePrice: string;
     lineTotal: string;
     vatApplicable?: boolean;
@@ -189,6 +192,8 @@ interface SaleRecord {
     createdAt?: string;
   }>;
 }
+
+const hasReturns = (s: SaleRecord) => s.items.some((i) => (i.returnedQuantity ?? 0) > 0);
 
 interface Pagination {
   page: number;
@@ -703,6 +708,10 @@ export default function SalesPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [view, setView] = useState<"SALES" | "RETURNS">("SALES");
+  const [returning, setReturning] = useState<SaleRecord | null>(null);
+  const [returnsKey, setReturnsKey] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null);
@@ -984,6 +993,10 @@ export default function SalesPage() {
   };
 
   async function openEdit(record: SaleRecord) {
+    if (hasReturns(record)) {
+      setNotice(`${invoiceLabel(record.invoiceNumber)} has returns. Delete its returns (Sales Returns tab) before editing it.`);
+      return;
+    }
     setEditingSaleId(record.id);
     setSaveError(null);
 
@@ -1366,6 +1379,19 @@ export default function SalesPage() {
 
   const totalPages = pagination.totalPages;
 
+  const canReturn = (s: SaleRecord) => s.items.some((i) => i.quantity - (i.returnedQuantity ?? 0) > 0.0005);
+  const returnLines = (s: SaleRecord) =>
+    s.items.map((li) => ({
+      id: li.id,
+      variantId: li.productId,
+      name: products.find((p) => p.id === li.productId)?.name || "Item",
+      batchNumber: li.batch?.batchNumber,
+      quantity: li.quantity,
+      returnedQuantity: li.returnedQuantity ?? 0,
+      rate: Number(li.salePrice),
+      lineTotal: Number(li.lineTotal),
+    }));
+
   return (
     <div className="flex flex-col gap-8">
       {/* Header */}
@@ -1428,6 +1454,38 @@ export default function SalesPage() {
         </div>
       </div>
 
+      {notice && (
+        <div className="flex items-start justify-between gap-3 rounded-lg bg-[#044d73]/5 border border-[#044d73]/20 px-4 py-3 text-xs text-[#044d73] font-medium">
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} className="shrink-0 text-[#044d73]/60 hover:text-[#044d73]"><X className="h-4 w-4" /></button>
+        </div>
+      )}
+
+      {/* Sales | Returns */}
+      <div className="inline-flex self-start rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
+        {(["SALES", "RETURNS"] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => setView(v)}
+            className={`flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-semibold transition-colors ${view === v ? "bg-[#044d73] text-white" : "text-slate-500 hover:text-[#044d73]"}`}
+          >
+            {v === "SALES" ? <ShoppingCart className="h-4 w-4" /> : <Undo2 className="h-4 w-4" />}
+            {v === "SALES" ? "Sales" : "Sales Returns"}
+          </button>
+        ))}
+      </div>
+
+      {view === "RETURNS" ? (
+        <ReturnsList
+          kind="SALE"
+          locationId={session?.activeLocationId}
+          canManage={canManage}
+          currency={currency}
+          refreshKey={returnsKey}
+          onChanged={(m) => { setNotice(m); loadSales(); loadStats(); }}
+        />
+      ) : (<>
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center flex-wrap">
         <div className="relative flex-1 min-w-0 sm:min-w-[200px] w-full sm:max-w-sm">
@@ -1511,7 +1569,10 @@ export default function SalesPage() {
                 return (
                   <tr key={s.id} onClick={() => setViewingSale(s)} className="hover:bg-slate-50/80 transition-colors text-slate-700 cursor-pointer group">
                     <td className="py-3 px-4 text-slate-500">{s.saleDate.slice(0, 10)}</td>
-                    <td className="py-3 px-4 font-semibold text-slate-800 group-hover:text-[#044d73] transition-colors">{invoiceLabel(s.invoiceNumber)}</td>
+                    <td className="py-3 px-4 font-semibold text-slate-800 group-hover:text-[#044d73] transition-colors">
+                      {invoiceLabel(s.invoiceNumber)}
+                      {hasReturns(s) && <span className="ml-1.5 rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-700">Returned</span>}
+                    </td>
                     <td className="py-3 px-4">
                       <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold border ${PAYMENT_TYPE_STYLES[s.paymentType]?.badge ?? "bg-slate-50 border-slate-200 text-slate-700"}`}>
                         {PAYMENT_TYPE_LABELS[s.paymentType] ?? s.paymentType}
@@ -1598,6 +1659,11 @@ export default function SalesPage() {
                         >
                           <Printer className="w-4 h-4" />
                         </button>
+                        {canManage && canReturn(s) && (
+                          <button type="button" onClick={(e) => { e.stopPropagation(); setReturning(s); }} title="Sales Return" className="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors">
+                            <Undo2 className="w-4 h-4" />
+                          </button>
+                        )}
                         {canManage && <><button type="button" onClick={(e) => { e.stopPropagation(); openEdit(s); }} title="Edit Sale" className="p-1.5 rounded-lg text-slate-400 hover:text-[#044d73] hover:bg-[#044d73]/10 transition-colors">
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -1629,6 +1695,30 @@ export default function SalesPage() {
           </div>
         )}
       </div>
+
+      </>)}
+
+      {returning && (
+        <ReturnModal
+          kind="SALE"
+          docId={returning.id}
+          docNumber={invoiceLabel(returning.invoiceNumber)}
+          partyName={returning.party?.name}
+          hasParty={!!returning.partyId}
+          grandTotal={Number(returning.grandTotal)}
+          paidAmount={getSalePaymentInfo(returning).paid}
+          currency={currency}
+          lines={returnLines(returning)}
+          onClose={() => setReturning(null)}
+          onDone={(m) => {
+            setReturning(null);
+            setNotice(m);
+            setReturnsKey((k) => k + 1);
+            loadSales();
+            loadStats();
+          }}
+        />
+      )}
 
       {/* Delete Confirmation */}
       {deleteConfirmId && (
@@ -1890,6 +1980,9 @@ export default function SalesPage() {
                 </button>
                 {canManage && <button type="button" onClick={() => { const s = viewingSale; setViewingSale(null); openEdit(s); }} className="flex items-center gap-1.5 rounded-lg border border-[#044d73]/30 bg-[#044d73]/5 hover:bg-[#044d73]/10 px-4 py-2 text-xs font-semibold text-[#044d73] transition-colors">
                   <Pencil className="w-3.5 h-3.5" /> Edit Sale Voucher
+                </button>}
+                {canManage && canReturn(viewingSale) && <button type="button" onClick={() => { const s = viewingSale; setViewingSale(null); setReturning(s); }} className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-4 py-2 text-xs font-semibold text-amber-800 transition-colors">
+                  <Undo2 className="w-3.5 h-3.5" /> Sales Return
                 </button>}
               </div>
               <button type="button" onClick={() => setViewingSale(null)} className="rounded-lg bg-slate-100 hover:bg-slate-200 px-5 py-2 text-xs font-semibold text-slate-700 transition-colors">Close</button>
