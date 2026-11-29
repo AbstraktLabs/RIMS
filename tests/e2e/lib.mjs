@@ -77,18 +77,45 @@ export function client(name) {
   };
 }
 
-/** Sign up a fresh business and return its signed-in owner client plus the sign-up response. */
+/**
+ * The platform super admin, signed in once per run. Businesses can only be added
+ * by the super admin, so every suite needs a local test super admin:
+ * E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD.
+ */
+let platformClient = null;
+export async function platform() {
+  if (platformClient) return platformClient;
+  const email = process.env.E2E_PLATFORM_EMAIL;
+  const password = process.env.E2E_PLATFORM_PASSWORD;
+  if (!email || !password) {
+    console.error("Set E2E_PLATFORM_EMAIL and E2E_PLATFORM_PASSWORD (a local test super admin): businesses are added by the super admin.");
+    process.exit(2);
+  }
+  const p = client("platform");
+  // a run-specific client address (behind the one trusted proxy), so repeated
+  // runs don't use up the real platform sign-in limit for localhost
+  const ip = `10.99.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+  await p.call("POST", "/api/platform/login", { email, password }, { "x-forwarded-for": ip }).then((r) => {
+    if (r.status !== 200) throw new Error(`platform sign-in failed (${r.status}): ${JSON.stringify(r.json)}`);
+  });
+  platformClient = p;
+  return p;
+}
+
+/** Have the super admin add a fresh business, then sign its owner in. */
 export async function newShop(label, extra = {}) {
+  const P = await platform();
   const c = client(label);
   const email = `${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${run}@example.test`;
-  const reg = await c.ok("POST", "/api/auth/register", {
+  const created = await P.ok("POST", "/api/platform/organizations", {
     businessName: `${label} ${run}`,
     ownerName: `Owner ${label}`,
     email,
     password: "Passw0rd123",
     ...extra,
   });
-  return { c, reg, email, password: "Passw0rd123" };
+  const reg = await c.ok("POST", "/api/auth/login", { email, password: "Passw0rd123" });
+  return { c, reg, created, email, password: "Passw0rd123" };
 }
 
 /** Run a suite body, print the tally, and set the exit code. */

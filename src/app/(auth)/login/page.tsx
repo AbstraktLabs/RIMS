@@ -67,12 +67,7 @@ export default function LoginPage() {
           </Link>
         </div>
         <PrimarySubmit loading={loading}>Sign in</PrimarySubmit>
-        <p className="pt-2 text-center text-xs text-slate-500">
-          New here?{" "}
-          <Link href="/register" className="font-semibold text-[#044d73] hover:underline">
-            Create your store
-          </Link>
-        </p>
+        <p className="pt-2 text-center text-xs text-slate-500">New here? Contact us to get your store set up.</p>
       </form>
     </AuthCard>
   );

@@ -25,7 +25,7 @@ export function proxy(req: NextRequest) {
     return NextResponse.next();
   }
 
-  if ((pathname === "/login" || pathname === "/register" || pathname === "/") && signedIn && slug) {
+  if ((pathname === "/login" || pathname === "/") && signedIn && slug) {
     return NextResponse.redirect(new URL(`/t/${slug}`, req.url));
   }
 
@@ -36,5 +36,5 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/login", "/register", "/t/:path*", "/platform/:path*"],
+  matcher: ["/", "/login", "/t/:path*", "/platform/:path*"],
 };

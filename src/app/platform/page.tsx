@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Building2 } from "lucide-react";
+import { Building2, Plus } from "lucide-react";
 import { FilterSelect, SearchInput } from "@/components/ui/form";
-import { Alert, Badge, Card, EmptyState, PageHeader, StatCard, StatusBadge } from "@/components/ui/primitives";
+import { Alert, Badge, Card, EmptyState, LinkButton, PageHeader, StatCard, StatusBadge } from "@/components/ui/primitives";
 import { DataTable, Pagination, TableCard } from "@/components/ui/table";
 import { useApi, useList } from "@/lib/client/hooks";
 
@@ -45,7 +45,7 @@ export default function PlatformHome() {
   const signups = s?.signupsLast30Days.reduce((a, b) => a + Number(b.count), 0) ?? 0;
   return (
     <div>
-      <PageHeader title="Businesses" subtitle="Every tenant on this Retail IMS installation" />
+      <PageHeader title="Businesses" subtitle="Every tenant on this Retail IMS installation" actions={<LinkButton href="/platform/organizations/new" icon={Plus}>Add business</LinkButton>} />
       {s && (
         <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-5">
           <StatCard label="Businesses" value={s.totals.organizations} hint={`${signups} new in 30 days`} />
@@ -71,7 +71,7 @@ export default function PlatformHome() {
           onRetry={list.reload}
           rowKey={(r) => r.id}
           onRowClick={(r) => router.push(`/platform/organizations/${r.id}`)}
-          empty={<EmptyState icon={Building2} title="No businesses found" description="Businesses appear here when someone registers." />}
+          empty={<EmptyState icon={Building2} title="No businesses found" description="Use Add business to set up a store and its owner login." />}
           columns={[
             { key: "n", header: "Business", cell: (r) => <div><div className="font-semibold text-slate-800">{r.name}</div><div className="text-xs text-slate-400">/{r.slug} · {r.businessType.toLowerCase()}</div></div> },
             { key: "o", header: "Owner", hideBelow: "md", cell: (r) => r.ownerEmail ?? "—" },

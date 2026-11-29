@@ -1,8 +1,7 @@
-import { check, client, run, suite } from "./lib.mjs";
+import { check, client, newShop, suite } from "./lib.mjs";
 
 suite("Document lifecycle", async () => {
-  const A = client("A");
-  await A.ok("POST", "/api/auth/register", { businessName: "Flow Shop " + run, ownerName: "Owner F", email: `flow-${run}@example.test`, password: "Passw0rd123", defaultTaxRate: 13 });
+  const { c: A } = await newShop("Flow", { defaultTaxRate: 13 });
   const units = await A.ok("GET", "/api/units"); const ul = units.items ?? units; const pcs = ul.find((u) => u.code === "pcs"); const box = ul.find((u) => u.code !== "pcs" && !u.allowDecimal);
   const p = await A.ok("POST", "/api/products", { name: "Widget", unitId: pcs.id, purchaseUnitFactor: 12, purchaseUnitId: box.id, variants: [{ sellingPrice: 100 }] });
   const v = (p.product ?? p).variants[0].id;

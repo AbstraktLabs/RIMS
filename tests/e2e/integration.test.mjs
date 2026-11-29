@@ -1,8 +1,7 @@
-import { check, client, run, suite } from "./lib.mjs";
+import { check, client, newShop, suite } from "./lib.mjs";
 
 suite("Module integration", async () => {
-  const A = client("A");
-  await A.ok("POST", "/api/auth/register", { businessName: "Link Shop " + run, ownerName: "Owner L", email: `link-${run}@example.test`, password: "Passw0rd123", defaultTaxRate: 13 });
+  const { c: A } = await newShop("Link", { defaultTaxRate: 13 });
   const ul = (await A.ok("GET", "/api/units")).items; const pcs = ul.find((u) => u.code === "pcs");
   const box = ul.find((u) => u.code !== "pcs" && !u.allowDecimal);
   const tax = (await A.ok("GET", "/api/tax-rates")).items.find((t) => t.isDefault);

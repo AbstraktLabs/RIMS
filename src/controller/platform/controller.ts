@@ -2,10 +2,10 @@ import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { locations, organizations, products, sales, superAdmins, users } from "@/db/schema";
-import { getDummyHash, verifyPassword } from "@/lib/auth/password";
+import { getDummyHash, hashPassword, verifyPassword } from "@/lib/auth/password";
 import { signSuperAdminToken } from "@/lib/auth/tokens";
 import { cacheDel, cacheKeys } from "@/lib/cache";
-import { notFound, unauthorized } from "@/lib/errors";
+import { badRequest, conflict, notFound, unauthorized } from "@/lib/errors";
 import { pagination } from "@/lib/validation/common";
 import { and_, countAll, likePattern, offsetFor, pageOf } from "../_shared/paging";
 import { qcol } from "../_shared/sql";
@@ -44,6 +44,26 @@ export async function platformMe(superAdminId: string) {
   });
   if (!admin) throw unauthorized();
   return { admin };
+}
+
+/** The signed-in super admin changes their own name and email. */
+export async function updatePlatformProfile(superAdminId: string, input: { name: string; email: string }) {
+  const clash = await db.query.superAdmins.findFirst({
+    where: and(sql`lower(${superAdmins.email}) = ${input.email.toLowerCase()}`, sql`${superAdmins.id} <> ${superAdminId}`),
+    columns: { id: true },
+  });
+  if (clash) throw conflict("Another platform admin already uses this email");
+  await db.update(superAdmins).set({ name: input.name, email: input.email }).where(eq(superAdmins.id, superAdminId));
+  return platformMe(superAdminId);
+}
+
+export async function changePlatformPassword(superAdminId: string, input: { currentPassword: string; newPassword: string }) {
+  const admin = await db.query.superAdmins.findFirst({ where: eq(superAdmins.id, superAdminId) });
+  if (!admin) throw unauthorized();
+  if (!(await verifyPassword(input.currentPassword, admin.passwordHash))) throw badRequest("Current password is incorrect");
+  if (input.currentPassword === input.newPassword) throw badRequest("Choose a password you haven't used here");
+  await db.update(superAdmins).set({ passwordHash: await hashPassword(input.newPassword) }).where(eq(superAdmins.id, superAdminId));
+  return { changed: true };
 }
 
 const userCount = sql<number>`(select count(*)::int from ${users} where ${users.organizationId} = ${qcol(organizations.id)})`;
