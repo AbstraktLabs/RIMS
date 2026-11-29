@@ -37,7 +37,7 @@ edited or deleted until its returns are deleted.
 There is no public sign-up. The super admin signs in at `/platform`, adds each
 business with its owner's first login (on a free trial or active straight away),
 and manages trials, suspensions and their own account under Settings. Shops on a
-trial see how many days are left; when it ends they become view-only until the
+trial see a warning with the days left during its last 7 days; when it ends they become view-only until the
 super admin activates them.
 
 ## Local development
