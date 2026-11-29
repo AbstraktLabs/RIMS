@@ -1,0 +1,3 @@
+ALTER TABLE "users" ADD COLUMN "login_for_location_id" uuid;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_login_for_location_id_locations_id_fk" FOREIGN KEY ("login_for_location_id") REFERENCES "public"."locations"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "users_location_login_idx" ON "users" USING btree ("login_for_location_id") WHERE "users"."login_for_location_id" is not null;

@@ -9,12 +9,15 @@ import { SessionProvider, useSession } from "@/lib/client/session";
 const DAY = 86_400_000;
 
 /** "Your free trial ends in N days" while a trial is running. */
+const WARN_DAYS = 7;
+
 function TrialBanner() {
   const { readOnly, org } = useSession();
   const [now] = useState(() => Date.now());
   if (readOnly || org.status !== "TRIAL" || !org.trialEndsAt) return null;
   const ends = new Date(org.trialEndsAt);
   const days = Math.max(0, Math.ceil((ends.getTime() - now) / DAY));
+  if (days > WARN_DAYS) return null; // only warn in the trial's last week
   const soon = days <= 3;
   const when = days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
   return (

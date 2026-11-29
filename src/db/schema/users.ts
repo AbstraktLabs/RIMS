@@ -29,6 +29,8 @@ export const users = pgTable(
     // by other users. Exactly one owner per tenant (enforced below).
     isOwner: boolean("is_owner").notNull().default(false),
     isActive: boolean("is_active").notNull().default(true),
+    // set when this account is a location's own login (Settings → Locations)
+    loginForLocationId: uuid("login_for_location_id").references(() => locations.id, { onDelete: "set null" }),
     emailVerified: boolean("email_verified").notNull().default(false),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -38,6 +40,7 @@ export const users = pgTable(
     uniqueIndex("users_email_idx").on(sql`lower(${t.email})`),
     index("users_org_idx").on(t.organizationId, t.isActive),
     uniqueIndex("users_org_owner_idx").on(t.organizationId).where(sql`${t.isOwner}`),
+    uniqueIndex("users_location_login_idx").on(t.loginForLocationId).where(sql`${t.loginForLocationId} is not null`),
   ],
 );
 

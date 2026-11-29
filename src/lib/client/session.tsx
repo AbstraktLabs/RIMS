@@ -120,6 +120,7 @@ export function SessionProvider({ children, fallback }: { children: React.ReactN
         return list.some((p) => session.permissions.includes(p));
       },
       switchLocation: async (id) => {
+        await refreshSession(); // a fresh access token, in case the tab sat idle
         const s = await refreshSession(id);
         const { accessToken: _t, expiresIn: _e, ...rest } = s;
         setSession(rest);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { nullableText, percent } from "./common";
+import { password as authPassword } from "./auth";
 
 export const updateBusinessSchema = z.object({
   organization: z
@@ -62,6 +63,14 @@ export const locationSchema = z.object({
   phone: nullableText(30),
   isDefault: z.boolean().optional(),
 });
+/** A location's own login: signs in straight into that location as a Manager. */
+export const locationLoginSchema = z.object({
+  name: z.string().trim().min(2).max(255).optional(),
+  email: z.string().trim().toLowerCase().email().max(255),
+  password: authPassword.optional(), // required when the login is first created
+});
+export const createLocationSchema = locationSchema.extend({ login: locationLoginSchema.optional() });
+
 export const updateLocationSchema = locationSchema
   .partial()
   .extend({ isActive: z.boolean().optional(), type: z.enum(["STORE", "WAREHOUSE"]).optional() });

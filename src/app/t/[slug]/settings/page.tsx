@@ -40,9 +40,19 @@ interface LocationRow {
     phone: string | null;
     isDefault: boolean;
     isActive: boolean;
+    loginEmail: string | null;
 }
 
-const emptyLocation = { name: "", code: "", address: "", phone: "", isDefault: false };
+const emptyLocation = { name: "", code: "", address: "", phone: "", isDefault: false, loginEmail: "", loginPassword: "" };
+
+// A location's own login: signing in with it opens that location only, as a Manager.
+interface LoginForm {
+    locationId: string;
+    locationName: string;
+    hasLogin: boolean;
+    email: string;
+    password: string;
+}
 
 export default function SettingsPage() {
     const { session, can, readOnly, reloadSettings } = useSession();
@@ -54,6 +64,10 @@ export default function SettingsPage() {
     const [locationForm, setLocationForm] = useState<(typeof emptyLocation & { id?: string }) | null>(null);
     const [locationError, setLocationError] = useState<string | null>(null);
     const [savingLocation, setSavingLocation] = useState(false);
+    const [loginForm, setLoginForm] = useState<LoginForm | null>(null);
+    const [loginError, setLoginError] = useState<string | null>(null);
+    const [savingLogin, setSavingLogin] = useState(false);
+    const [showLoginPassword, setShowLoginPassword] = useState(false);
 
     const [orgForm, setOrgForm] = useState<OrgDetails | null>(null);
     const [logoPreview, setLogoPreview] = useState<string | null>(null); // local preview only, until saved
@@ -127,6 +141,9 @@ export default function SettingsPage() {
             address: locationForm.address.trim() || null,
             phone: locationForm.phone.trim() || null,
             ...(locationForm.isDefault && { isDefault: true }),
+            ...(!locationForm.id && {
+                login: { email: locationForm.loginEmail.trim(), password: locationForm.loginPassword },
+            }),
         };
         try {
             if (locationForm.id) await api.patch(`/api/locations/${locationForm.id}`, payload);
@@ -138,6 +155,26 @@ export default function SettingsPage() {
             setLocationError(apiError(err, "Failed to save location."));
         } finally {
             setSavingLocation(false);
+        }
+    }
+
+    async function handleSaveLogin(e: FormEvent) {
+        e.preventDefault();
+        if (!loginForm) return;
+        setLoginError(null);
+        setSavingLogin(true);
+        try {
+            await api.put(`/api/locations/${loginForm.locationId}/login`, {
+                email: loginForm.email.trim(),
+                ...(loginForm.password && { password: loginForm.password }),
+            });
+            setLoginForm(null);
+            await loadLocations();
+            triggerToast(loginForm.password && loginForm.hasLogin ? "Password changed. The old one no longer works." : "Location login saved.");
+        } catch (err) {
+            setLoginError(apiError(err, "Failed to save the login."));
+        } finally {
+            setSavingLogin(false);
         }
     }
 
@@ -601,7 +638,7 @@ export default function SettingsPage() {
                                 Locations
                             </h3>
                             <p className="text-xs text-slate-500 mt-0.5">
-                                Each shop or store room keeps its own stock. Switch between them from the sidebar.
+                                Each shop or store room keeps its own stock and its own login. Staff signed in to one location need that location&apos;s login to switch to another.
                             </p>
                         </div>
                         {canManage && session.user.isOwner && (
@@ -647,6 +684,14 @@ export default function SettingsPage() {
                                     <p className="text-xs text-slate-500 mt-0.5 truncate">
                                         {[loc.address, loc.phone].filter(Boolean).join(" · ") || "—"}
                                     </p>
+                                    <p className="text-xs mt-0.5 flex items-center gap-1">
+                                        <KeyRound className="h-3 w-3 text-slate-400" />
+                                        {loc.loginEmail ? (
+                                            <span className="text-slate-600">Login: <span className="font-semibold">{loc.loginEmail}</span></span>
+                                        ) : (
+                                            <span className="text-amber-600 font-medium">No login yet</span>
+                                        )}
+                                    </p>
                                 </div>
                                 {canManage && session.user.isOwner && (
                                     <div className="flex items-center gap-2">
@@ -661,12 +706,26 @@ export default function SettingsPage() {
                                                     address: loc.address ?? "",
                                                     phone: loc.phone ?? "",
                                                     isDefault: loc.isDefault,
+                                                    loginEmail: "",
+                                                    loginPassword: "",
                                                 });
                                             }}
                                             className="flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
                                         >
                                             <Pencil className="h-3.5 w-3.5" />
                                             Edit
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setLoginError(null);
+                                                setShowLoginPassword(false);
+                                                setLoginForm({ locationId: loc.id, locationName: loc.name, hasLogin: !!loc.loginEmail, email: loc.loginEmail ?? "", password: "" });
+                                            }}
+                                            className="flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
+                                        >
+                                            <KeyRound className="h-3.5 w-3.5" />
+                                            {loc.loginEmail ? "Login" : "Set login"}
                                         </button>
                                         {!loc.isDefault && (
                                             <button
@@ -685,9 +744,62 @@ export default function SettingsPage() {
                 </div>
             )}
 
+            {loginForm && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+                    <form onSubmit={handleSaveLogin} className="w-full max-w-md rounded-xl bg-white shadow-2xl">
+                        <div className="flex items-center justify-between rounded-t-xl bg-[#044d73] px-5 py-3.5 text-white">
+                            <h3 className="text-sm font-bold">{loginForm.hasLogin ? "Login" : "Set login"} · {loginForm.locationName}</h3>
+                            <button type="button" onClick={() => setLoginForm(null)} className="rounded-md p-1 hover:bg-white/10">
+                                <X className="h-4 w-4" />
+                            </button>
+                        </div>
+                        <div className="space-y-4 p-5 text-xs">
+                            <p className="text-slate-500">Signing in with this opens <span className="font-semibold text-slate-700">{loginForm.locationName}</span> only, as a Manager.</p>
+                            <div>
+                                <label className="block font-semibold text-slate-700 mb-1.5">Login email</label>
+                                <input
+                                    type="email" required autoComplete="off" value={loginForm.email}
+                                    onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
+                                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
+                                />
+                            </div>
+                            <div>
+                                <label className="block font-semibold text-slate-700 mb-1.5">{loginForm.hasLogin ? "New password" : "Password"}</label>
+                                <div className="relative">
+                                    <input
+                                        type={showLoginPassword ? "text" : "password"} required={!loginForm.hasLogin} minLength={8} autoComplete="new-password" value={loginForm.password}
+                                        onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+                                        placeholder={loginForm.hasLogin ? "Leave blank to keep the current password" : ""}
+                                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73] pr-9"
+                                    />
+                                    <button type="button" onClick={() => setShowLoginPassword((v) => !v)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" aria-label="Show password">
+                                        {showLoginPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                    </button>
+                                </div>
+                                <p className="text-[11px] text-slate-400 mt-1">
+                                    {loginForm.hasLogin ? "A new password signs this login out on every device." : "8+ characters with letters and numbers"}
+                                </p>
+                            </div>
+                            {loginError && (
+                                <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-red-600 font-medium">{loginError}</div>
+                            )}
+                        </div>
+                        <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
+                            <button type="button" onClick={() => setLoginForm(null)} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                                Cancel
+                            </button>
+                            <button type="submit" disabled={savingLogin} className="flex items-center gap-2 rounded-lg bg-[#044d73] px-4 py-2 text-xs font-semibold text-white hover:bg-[#033f60] disabled:opacity-50">
+                                <Save className="h-4 w-4" />
+                                {savingLogin ? "Saving..." : "Save Login"}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            )}
+
             {locationForm && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-                    <form onSubmit={handleSaveLocation} className="w-full max-w-md rounded-xl bg-white shadow-2xl">
+                    <form onSubmit={handleSaveLocation} className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl bg-white shadow-2xl">
                         <div className="flex items-center justify-between rounded-t-xl bg-[#044d73] px-5 py-3.5 text-white">
                             <h3 className="text-sm font-bold">{locationForm.id ? "Edit Location" : "Add Location"}</h3>
                             <button type="button" onClick={() => setLocationForm(null)} className="rounded-md p-1 hover:bg-white/10">
@@ -736,6 +848,37 @@ export default function SettingsPage() {
                                 />
                                 Default location
                             </label>
+                            {!locationForm.id && (
+                                <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-lg border border-slate-200 bg-slate-50/60 p-3.5">
+                                    <div className="sm:col-span-2">
+                                        <p className="font-bold text-slate-800 flex items-center gap-1.5"><KeyRound className="h-3.5 w-3.5 text-[#044d73]" /> Location login</p>
+                                        <p className="text-[11px] text-slate-500 mt-0.5">Staff at this location sign in with this. It opens this location only.</p>
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <label className="block font-semibold text-slate-700 mb-1.5">Login email</label>
+                                        <input
+                                            type="email" required autoComplete="off" value={locationForm.loginEmail}
+                                            onChange={(e) => setLocationForm({ ...locationForm, loginEmail: e.target.value })}
+                                            placeholder="e.g. newroad@yourshop.com"
+                                            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
+                                        />
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <label className="block font-semibold text-slate-700 mb-1.5">Password</label>
+                                        <div className="relative">
+                                            <input
+                                                type={showLoginPassword ? "text" : "password"} required minLength={8} autoComplete="new-password" value={locationForm.loginPassword}
+                                                onChange={(e) => setLocationForm({ ...locationForm, loginPassword: e.target.value })}
+                                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73] pr-9"
+                                            />
+                                            <button type="button" onClick={() => setShowLoginPassword((v) => !v)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" aria-label="Show password">
+                                                {showLoginPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                            </button>
+                                        </div>
+                                        <p className="text-[11px] text-slate-400 mt-1">8+ characters with letters and numbers</p>
+                                    </div>
+                                </div>
+                            )}
                             {locationError && (
                                 <div className="sm:col-span-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-red-600 font-medium">{locationError}</div>
                             )}

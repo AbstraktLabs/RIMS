@@ -69,7 +69,8 @@ export function refreshSession(locationId?: string): Promise<SessionPayload> {
   const send = () =>
     fetch(locationId ? "/api/auth/switch-location" : "/api/auth/refresh", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      // switching is a signed-in action: it needs the access token as well as the refresh cookie
+      headers: { "content-type": "application/json", ...(locationId && accessToken && { authorization: `Bearer ${accessToken}` }) },
       body: JSON.stringify(locationId ? { locationId } : {}),
       credentials: "same-origin",
     });

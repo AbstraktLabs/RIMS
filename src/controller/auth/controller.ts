@@ -1,6 +1,6 @@
 import { and, desc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { passwordResets, refreshTokens, users } from "@/db/schema";
+import { locations, passwordResets, refreshTokens, userLocations, users } from "@/db/schema";
 import { badRequest, forbidden, unauthorized } from "@/lib/errors";
 import {
   getDummyHash,
@@ -55,6 +55,38 @@ export async function login(input: LoginInputT, userAgent: string | null) {
   if (!user.isActive) throw unauthorized("This account is disabled. Contact the business owner.");
 
   const result = await issueSession(user.id, null, userAgent);
+  await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
+  return result;
+}
+
+/**
+ * Sign in to one location with that location's own login (or any account that
+ * may open it). Used by the location switcher when a manager moves to a
+ * location they are not assigned to.
+ */
+export async function locationLogin(input: LoginInputT & { locationId: string }, userAgent: string | null) {
+  const user = await db.query.users.findFirst({
+    where: sql`lower(${users.email}) = ${input.email}`,
+    columns: { id: true, passwordHash: true, isActive: true, isOwner: true, organizationId: true },
+  });
+  const ok = await verifyPassword(input.password, user?.passwordHash ?? (await getDummyHash()));
+  if (!user || !ok) throw unauthorized("Invalid email or password");
+  if (!user.isActive) throw unauthorized("This account is disabled. Contact the business owner.");
+
+  const loc = await db.query.locations.findFirst({
+    where: and(eq(locations.id, input.locationId), eq(locations.organizationId, user.organizationId), eq(locations.isActive, true)),
+    columns: { id: true },
+  });
+  const assigned =
+    loc &&
+    (user.isOwner ||
+      (await db.query.userLocations.findFirst({
+        where: and(eq(userLocations.userId, user.id), eq(userLocations.locationId, loc.id)),
+        columns: { id: true },
+      })));
+  if (!loc || !assigned) throw forbidden("This login can't open that location");
+
+  const result = await issueSession(user.id, loc.id, userAgent);
   await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
   return result;
 }
