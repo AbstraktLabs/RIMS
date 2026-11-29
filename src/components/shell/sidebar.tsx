@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileText,
+  KeyRound,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -24,6 +25,8 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { errorMessage, post, setAccessToken } from "@/lib/client/api";
+import { useApi } from "@/lib/client/hooks";
 import { useSession, type OrgSettings } from "@/lib/client/session";
 
 type NavItem = {
@@ -110,10 +113,27 @@ function Logo({ size = "md" }: { size?: "sm" | "md" }) {
   );
 }
 
+interface SwitchableLocation {
+  id: string;
+  name: string;
+  needsLogin: boolean;
+}
+
+/**
+ * The owner moves between locations freely. Anyone else moves freely between
+ * the locations they're assigned to; any other location asks for that
+ * location's own login.
+ */
 function LocationSwitcher({ collapsed }: { collapsed: boolean }) {
-  const { session, switchLocation } = useSession();
+  const { session, switchLocation, base } = useSession();
   const [busy, setBusy] = useState(false);
-  if (session.locations.length < 2 || collapsed) return null;
+  const [signingInTo, setSigningInTo] = useState<SwitchableLocation | null>(null);
+  const isOwner = session.user.isOwner;
+  const { data } = useApi<{ items: SwitchableLocation[] }>(isOwner ? null : "/api/locations/switchable");
+  const options: SwitchableLocation[] = isOwner
+    ? session.locations.map((l) => ({ id: l.id, name: l.name, needsLogin: false }))
+    : (data?.items ?? session.locations.map((l) => ({ id: l.id, name: l.name, needsLogin: false })));
+  if (options.length < 2 || collapsed) return null;
   return (
     <div className="px-4 pb-3">
       <label className="flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-white">
@@ -123,18 +143,104 @@ function LocationSwitcher({ collapsed }: { collapsed: boolean }) {
           disabled={busy}
           value={session.activeLocationId}
           onChange={async (e) => {
+            const target = options.find((o) => o.id === e.target.value);
+            if (!target) return;
+            if (target.needsLogin) {
+              setSigningInTo(target);
+              return;
+            }
             setBusy(true);
-            await switchLocation(e.target.value).catch(() => setBusy(false));
+            await switchLocation(target.id).catch(() => setBusy(false));
           }}
           className="min-w-0 flex-1 cursor-pointer bg-transparent text-xs font-semibold text-white focus:outline-none [&>option]:text-slate-900"
         >
-          {session.locations.map((l) => (
+          {options.map((l) => (
             <option key={l.id} value={l.id}>
               {l.name}
+              {l.needsLogin ? " 🔒" : ""}
             </option>
           ))}
         </select>
       </label>
+      {signingInTo && <LocationSignIn location={signingInTo} onClose={() => setSigningInTo(null)} home={base} />}
+    </div>
+  );
+}
+
+function LocationSignIn({ location, onClose, home }: { location: SwitchableLocation; onClose: () => void; home: string }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4" onClick={onClose}>
+      <form
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError(null);
+          try {
+            const s = await post<{ accessToken: string }>("/api/auth/location-login", {
+              locationId: location.id,
+              email: email.trim().toLowerCase(),
+              password,
+            });
+            setAccessToken(s.accessToken);
+            window.location.assign(home); // the new login may see different pages
+          } catch (err) {
+            setError(errorMessage(err));
+            setBusy(false);
+          }
+        }}
+        className="w-full max-w-sm rounded-xl bg-white text-slate-800 shadow-2xl"
+      >
+        <div className="flex items-center justify-between rounded-t-xl bg-[#044d73] px-5 py-3.5 text-white">
+          <h3 className="flex items-center gap-2 text-sm font-bold">
+            <KeyRound className="h-4 w-4" /> Sign in to {location.name}
+          </h3>
+          <button type="button" onClick={onClose} className="rounded-md p-1 hover:bg-white/10" aria-label="Close">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="space-y-4 p-5 text-xs">
+          <p className="text-slate-500">Enter this location&apos;s login. You&apos;ll be signed out of the current one.</p>
+          <div>
+            <label className="mb-1.5 block font-semibold text-slate-700" htmlFor="loc-login-email">Email</label>
+            <input
+              id="loc-login-email"
+              type="email"
+              required
+              autoFocus
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block font-semibold text-slate-700" htmlFor="loc-login-password">Password</label>
+            <input
+              id="loc-login-password"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
+            />
+          </div>
+          {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 font-medium text-red-600">{error}</div>}
+        </div>
+        <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3.5">
+          <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+            Cancel
+          </button>
+          <button type="submit" disabled={busy} className="rounded-lg bg-[#044d73] px-4 py-2 text-xs font-semibold text-white hover:bg-[#033f60] disabled:opacity-50">
+            {busy ? "Signing in..." : "Sign in"}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

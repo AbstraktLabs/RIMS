@@ -26,7 +26,11 @@ several locations:
 | Settings | Organization, user, password and locations; Add Account for Owner / Manager / Viewer logins |
 
 The location switcher in the sidebar picks which shop's stock and documents you
-see. There is no POS screen. Purchase orders and serial numbers still exist in
+see. Each location has its own login (email and password), set when the owner
+adds the location or later from Settings → Locations. Signing in with it opens
+that location only, as a Manager. The owner switches between locations freely;
+anyone else switches freely between the locations they're assigned to and must
+enter another location's login to open it. There is no POS screen. Purchase orders and serial numbers still exist in
 the API and database but have no screens. A bill or invoice with returns can't be
 edited or deleted until its returns are deleted.
 
@@ -105,7 +109,9 @@ negative stock). `locations` are stores/warehouses; each tenant gets a default o
 
 **Access.** `users` belong to one tenant (email globally unique). The owner
 (`is_owner`) has full access everywhere. Other users get a role per location via
-`user_locations`. System roles — **Owner**, **Manager**, **Viewer** (read-only) —
+`user_locations`. A location's own login is a user with `login_for_location_id`
+set; it is assigned to that location only, as Manager, and is managed from the
+Locations settings rather than the staff list. System roles — **Owner**, **Manager**, **Viewer** (read-only) —
 and the permission catalogue are defined in `src/lib/permissions/catalog.ts` and
 seeded by `pnpm db:seed`.
 

@@ -12,11 +12,12 @@ import {
   taxRates,
   units,
   userLocations,
+  users,
 } from "@/db/schema";
 import { badRequest, conflict, notFound } from "@/lib/errors";
 import { deleteImage, uploadImage } from "@/lib/upload/cloudinary";
 import type {
-  locationSchema,
+  createLocationSchema,
   taxRateSchema,
   unitSchema,
   updateBusinessSchema,
@@ -28,6 +29,7 @@ import type {
 import type { AuthContext } from "@/lib/api/handler";
 import { getSettings } from "../_shared/tenant";
 import { qcol } from "../_shared/sql";
+import { saveLocationLogin } from "./location-logins";
 
 // ── business profile + settings ──────────────────────────────
 async function loadBusiness(orgId: string) {
@@ -93,6 +95,8 @@ export async function listLocations(auth: AuthContext, includeInactive: boolean)
       isActive: locations.isActive,
       createdAt: locations.createdAt,
       staffCount: sql<number>`(select count(*)::int from ${userLocations} where ${userLocations.locationId} = ${qcol(locations.id)})`,
+      loginEmail: sql<string | null>`(select ${users.email} from ${users} where ${users.loginForLocationId} = ${qcol(locations.id)} and ${users.isActive})`,
+      loginName: sql<string | null>`(select ${users.name} from ${users} where ${users.loginForLocationId} = ${qcol(locations.id)} and ${users.isActive})`,
     })
     .from(locations);
 
@@ -115,14 +119,16 @@ async function clearDefault(tx: Tx, orgId: string) {
     .where(and(eq(locations.organizationId, orgId), eq(locations.isDefault, true)));
 }
 
-export async function createLocation(auth: AuthContext, input: z.infer<typeof locationSchema>) {
+export async function createLocation(auth: AuthContext, input: z.infer<typeof createLocationSchema>) {
+  const { login, ...fields } = input;
   return db.transaction(async (tx) => {
-    if (input.isDefault) await clearDefault(tx, auth.organizationId);
+    if (fields.isDefault) await clearDefault(tx, auth.organizationId);
     const [row] = await tx
       .insert(locations)
-      .values({ ...input, isDefault: input.isDefault ?? false, organizationId: auth.organizationId })
+      .values({ ...fields, isDefault: fields.isDefault ?? false, organizationId: auth.organizationId })
       .returning();
-    return { location: row };
+    const saved = login ? await saveLocationLogin(tx, auth.organizationId, row.id, login) : null;
+    return { location: { ...row, loginEmail: saved?.login.email ?? null, loginName: saved?.login.name ?? null } };
   });
 }
 

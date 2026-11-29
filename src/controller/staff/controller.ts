@@ -82,7 +82,8 @@ async function revokeSessions(tx: Tx, userId: string) {
 
 // ── staff ────────────────────────────────────────────────────
 async function loadStaff(orgId: string, filter?: { ids?: string[]; search?: string; status?: string }) {
-  const conds = [eq(users.organizationId, orgId)];
+  // location logins are managed from Settings → Locations, not the staff list
+  const conds = [eq(users.organizationId, orgId), isNull(users.loginForLocationId)];
   if (filter?.ids) conds.push(inArray(users.id, filter.ids));
   if (filter?.status === "active") conds.push(eq(users.isActive, true));
   if (filter?.status === "inactive") conds.push(eq(users.isActive, false));
@@ -196,6 +197,7 @@ async function loadEditable(tx: Tx, auth: AuthContext, id: string) {
   if (!user) throw notFound("Staff member");
   if (user.isOwner) throw forbidden("The business owner's account is managed from their own profile");
   if (user.id === auth.userId) throw forbidden("You can't change your own access");
+  if (user.loginForLocationId) throw forbidden("This is a location's login. Change it from Settings → Locations.");
   return user;
 }
 
