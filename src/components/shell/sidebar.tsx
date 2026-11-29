@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -162,7 +163,8 @@ function LocationSwitcher({ collapsed }: { collapsed: boolean }) {
           ))}
         </select>
       </label>
-      {signingInTo && <LocationSignIn location={signingInTo} onClose={() => setSigningInTo(null)} home={base} />}
+      {/* rendered on <body> so it sits above the page, not inside the sidebar's layer */}
+      {signingInTo && createPortal(<LocationSignIn location={signingInTo} onClose={() => setSigningInTo(null)} home={base} />, document.body)}
     </div>
   );
 }
