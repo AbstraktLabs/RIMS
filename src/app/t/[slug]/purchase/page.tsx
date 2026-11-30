@@ -1316,8 +1316,8 @@ export default function PurchasePage() {
   }
 
   const validItems = form.items.filter(li => li.itemId && n(li.qty) > 0);
-  const needsBatch = (itemId: string) => Boolean(settings.enableBatchTracking && products.find(p => p.id === itemId)?.trackBatches);
-  const needsExpiry = (itemId: string) => Boolean(settings.enableExpiryTracking && products.find(p => p.id === itemId)?.trackExpiry);
+  const needsBatch = (itemId: string) => Boolean(products.find(p => p.id === itemId)?.trackBatches);
+  const needsExpiry = (itemId: string) => Boolean(products.find(p => p.id === itemId)?.trackExpiry);
   const missingBatch = form.items.some(li => li.itemId && n(li.qty) > 0 && needsBatch(li.itemId) && !li.batch?.batchNo.trim());
   const missingExpiry = form.items.some(
     li => li.itemId && n(li.qty) > 0 && needsExpiry(li.itemId) && (!li.batch?.expDate || !li.batch.expDate.trim())
@@ -2594,7 +2594,7 @@ export default function PurchasePage() {
                                           qty: line.qty || 1,
                                           batch: { ...emptyBatch(line.qty || 1), salePrice: product.salePrice || "", mrp: product.mrp ?? "" },
                                         });
-                                        const prodNeedsBatch = (settings.enableBatchTracking && product.trackBatches) || (settings.enableExpiryTracking && product.trackExpiry);
+                                        const prodNeedsBatch = Boolean(product.trackBatches || product.trackExpiry);
                                         if (prodNeedsBatch && !expandedLineIds.includes(line.id)) {
                                           setExpandedLineIds(prev => [...prev, line.id]);
                                         } else if (!prodNeedsBatch) {

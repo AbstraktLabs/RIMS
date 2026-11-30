@@ -11,6 +11,7 @@ suite("Purchase and sales vouchers", async () => {
     await A.ok("POST", "/api/products", {
       name: "Shirt",
       unitId: pcs.id,
+      trackBatches: true,
       variantOptions: [{ name: "Size", values: ["S", "M"] }],
       variants: ["S", "M"].map((s) => ({ optionValues: { Size: s }, sellingPrice: 900 })),
     })

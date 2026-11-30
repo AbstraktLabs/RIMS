@@ -49,7 +49,7 @@ await c.ok("POST", "/api/purchases", {
   partyId: sup,
   supplierInvoiceNumber: "KT-101",
   items: [
-    ...tshirt.variants.map((v) => ({ variantId: v.id, quantity: 10, unitCost: 500, lotNumber: "TS-01" })),
+    ...tshirt.variants.map((v) => ({ variantId: v.id, quantity: 10, unitCost: 500 })),
     { variantId: noodles.variants[0].id, quantity: 100, unitCost: 18, lotNumber: "WW-2611", expiryDate: soon },
     { variantId: noodles.variants[0].id, quantity: 50, unitCost: 19, lotNumber: "WW-2705", expiryDate: later },
   ],

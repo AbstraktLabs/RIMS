@@ -1071,7 +1071,9 @@ export default function SalesPage() {
           batchId: it.batchId,
           batchNo: currentBatch?.batchNumber ?? "",
           batchExpDate: currentBatch?.expiryDate ?? "",
-          batchStock: batches.find((b) => b.id === it.batchId)?.quantityAvailable ?? it.quantity,
+          batchStock: it.batchId
+            ? (batches.find((b) => b.id === it.batchId)?.quantityAvailable ?? it.quantity)
+            : (product?.stockQuantity ?? 0) + it.quantity, // plain items: what is on the shelf plus what this sale already holds
           availableBatches: batches,
           loadingBatches: false,
           qty: it.quantity,
@@ -1097,7 +1099,7 @@ export default function SalesPage() {
   }
 
   async function handleSelectItem(lineId: string, product: Product) {
-    const batchTracked = Boolean(settings.enableBatchTracking && product.trackBatches);
+    const batchTracked = Boolean(product.trackBatches);
     updateLine(lineId, {
       productId: product.id,
       productName: product.name,
@@ -1170,7 +1172,7 @@ export default function SalesPage() {
 
   /* ---- validation ---- */
 
-  const needsBatch = (productId: string) => Boolean(settings.enableBatchTracking && products.find((p) => p.id === productId)?.trackBatches);
+  const needsBatch = (productId: string) => Boolean(products.find((p) => p.id === productId)?.trackBatches);
   const validItems = form.items.filter((li) => li.productId && (!needsBatch(li.productId) || li.batchId) && n(li.qty) > 0);
   const missingBatch = form.items.some((li) => li.productId && needsBatch(li.productId) && n(li.qty) > 0 && !li.batchId);
   const hasExceededBatchStock = form.items.some(

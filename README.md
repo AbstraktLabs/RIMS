@@ -17,8 +17,8 @@ several locations:
 | Dashboard | Sales, purchases, expenses and profit for a period, stock watch-list, recent activity |
 | Inventory | Items with stock per size/colour; Add Item pop-up; stock transfer pop-up |
 | Batches | Every batch with expiry status; return a batch to its supplier (refund, credit note or replacement) or write it off |
-| Purchase | Supplier bills. Each line goes into a batch; cash = paid, credit = unpaid with part payments. Return button sends goods back to the supplier (refund, credit note or settle later); Purchase Returns tab lists, settles and deletes them |
-| Sales | Invoices sold from a chosen batch; tax invoice print; payment status and part payments. Return button takes items back (to stock or damaged) as a refund or store credit; Sales Returns tab lists and deletes them |
+| Purchase | Supplier bills. Lines for batch-tracked items go into a batch (items with an expiry date always do); cash = paid, credit = unpaid with part payments. Return button sends goods back to the supplier (refund, credit note or settle later); Purchase Returns tab lists, settles and deletes them |
+| Sales | Invoices; batch-tracked items sell from a chosen batch (or the one expiring first); tax invoice print; payment status and part payments. Return button takes items back (to stock or damaged) as a refund or store credit; Sales Returns tab lists and deletes them |
 | Parties | Customers and suppliers |
 | Party Ledger | Account statement per party with BS dates, printable |
 | Expense | Operating expenses by category |
@@ -88,6 +88,7 @@ E2E_BASE_URL=http://localhost:3000 pnpm test:e2e hardening  # one suite
 | `isolation` | Every route that takes an id, called by another business: all must answer 404 and change nothing |
 | `edit-delete` | Editing and deleting bills and invoices, with stock and balances following |
 | `vouchers` | The Purchase and Sales screens: batches, cash/credit, status and part payments, party ledger statement |
+| `batch-optional` | Items with and without batch tracking: buying, selling, returns, transfers, turning tracking on or off |
 | `batches` | Expiry status, supplier returns and settlement, write-offs in Analytics, one-step transfers |
 | `returns` | Purchase and sales returns from the bill/invoice: refund, credit note, store credit, settle later, delete, edit guard |
 | `expenses` | The Expense screen: categories, add/edit/delete, filters |
