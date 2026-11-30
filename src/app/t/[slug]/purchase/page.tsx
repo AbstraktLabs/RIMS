@@ -95,6 +95,7 @@ interface Product {
   unit: string;
   alternativeUnit: string | null;
   stockQuantity: number;
+  trackBatches?: boolean;
   trackExpiry?: boolean;
   salePrice?: number;
   mrp?: number | null;
@@ -188,6 +189,10 @@ interface PurchaseRecord {
   items: Array<{
     id: string;
     productId: string;
+    productName?: string;
+    unit?: string;
+    hsCode?: string | null;
+    sku?: string;
     batchNumber: string;
     manufacturingDate: string | null;
     expiryDate: string;
@@ -826,8 +831,18 @@ export default function PurchasePage() {
   }
 
   const [showNewPartyInline, setShowNewPartyInline] = useState(false);
-  const [inlineParty, setInlineParty] = useState({
+  const [inlineParty, setInlineParty] = useState<{
+    name: string;
+    partyType: "SUPPLIER" | "CUSTOMER" | "BOTH";
+    contactPerson: string;
+    phone: string;
+    email: string;
+    panVatNumber: string;
+    paymentTerms: string;
+    address: string;
+  }>({
     name: "",
+    partyType: "SUPPLIER",
     contactPerson: "",
     phone: "",
     email: "",
@@ -848,7 +863,7 @@ export default function PurchasePage() {
 
     const payload: {
       name: string;
-      partyType: "SUPPLIER";
+      partyType: "SUPPLIER" | "CUSTOMER" | "BOTH";
       contactPerson?: string;
       phone?: string;
       email?: string;
@@ -857,7 +872,7 @@ export default function PurchasePage() {
       paymentTerms?: string;
     } = {
       name: inlineParty.name.trim(),
-      partyType: "SUPPLIER",
+      partyType: inlineParty.partyType,
     };
     if (inlineParty.contactPerson.trim()) payload.contactPerson = inlineParty.contactPerson.trim();
     if (inlineParty.phone.trim()) payload.phone = inlineParty.phone.trim();
@@ -869,14 +884,16 @@ export default function PurchasePage() {
     try {
       const res = await api.post("/api/parties", payload);
       const created: Supplier = { ...res.data.party, panVatNumber: res.data.party.taxId, status: true };
-      setSuppliers((prev) => [created, ...prev]);
-      setForm((p) => ({
-        ...p,
-        partyId: created.id,
-        partyName: created.name,
-      }));
+      if (inlineParty.partyType !== "CUSTOMER") {
+        setSuppliers((prev) => [created, ...prev]);
+        setForm((p) => ({
+          ...p,
+          partyId: created.id,
+          partyName: created.name,
+        }));
+      }
       setShowNewPartyInline(false);
-      setInlineParty({ name: "", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
+      setInlineParty({ name: "", partyType: "SUPPLIER", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
     } catch (err: any) {
       setInlinePartyError(
         err?.response?.data?.details?.fieldErrors?.email?.[0] ||
@@ -889,7 +906,7 @@ export default function PurchasePage() {
   }
 
   function handleStartNewPartyInline(initialName: string = "") {
-    setInlineParty({ name: initialName, contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
+    setInlineParty({ name: initialName, partyType: "SUPPLIER", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
     setInlinePartyError(null);
     setShowNewPartyInline(true);
   }
@@ -1026,7 +1043,7 @@ export default function PurchasePage() {
         const dateMatch = p.purchaseDate?.includes(q) ?? false;
         const totalMatch = p.grandTotal?.includes(q) ?? false;
         const itemsMatch = p.items?.some((it) => {
-          const prodName = products.find((prod) => prod.id === it.productId)?.name;
+          const prodName = products.find((prod) => prod.id === it.productId)?.name || it.productName;
           const matchName = prodName?.toLowerCase().includes(q) ?? false;
           const matchBatch = it.batchNumber?.toLowerCase().includes(q) ?? false;
           return matchName || matchBatch;
@@ -1083,7 +1100,7 @@ export default function PurchasePage() {
     setExpandedLineIds([]);
     setSaveError(null);
     setShowNewPartyInline(false);
-    setInlineParty({ name: "", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
+    setInlineParty({ name: "", partyType: "SUPPLIER", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
     setInlinePartyError(null);
     setIsModalOpen(true);
   }
@@ -1115,9 +1132,9 @@ export default function PurchasePage() {
 
       return {
         sn: index + 1,
-        itemCode: prod?.aliasName || `ITM-${String(index + 1).padStart(3, "0")}`,
-        hsNo: prod?.hsnCode || "—",
-        name: prod?.name || "Product",
+        itemCode: prod?.aliasName || li.sku || `ITM-${String(index + 1).padStart(3, "0")}`,
+        hsNo: prod?.hsnCode || li.hsCode || "—",
+        name: prod?.name || li.productName || "Product",
         company: prod?.manufacturer || "—",
         quantity: Number(li.quantity),
         unit: prod?.unit || "Pcs",
@@ -1177,8 +1194,8 @@ export default function PurchasePage() {
           id: crypto.randomUUID(),
           purchaseItemId: it.id,
           itemId: it.productId,
-          itemName: product?.name ?? "",
-          unit: product?.unit ?? "",
+          itemName: product?.name ?? it.productName ?? "",
+          unit: product?.unit ?? it.unit ?? "",
           altUnit: product?.alternativeUnit ?? "",
           vatApplicable: it.vatApplicable,
           qty: it.quantity,
@@ -1214,7 +1231,7 @@ export default function PurchasePage() {
     });
     setExpandedLineIds([]);
     setShowNewPartyInline(false);
-    setInlineParty({ name: "", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
+    setInlineParty({ name: "", partyType: "SUPPLIER", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
     setInlinePartyError(null);
     setIsModalOpen(true);
   }
@@ -1225,7 +1242,7 @@ export default function PurchasePage() {
     setExpandedLineIds([]);
     setSaveError(null);
     setShowNewPartyInline(false);
-    setInlineParty({ name: "", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
+    setInlineParty({ name: "", partyType: "SUPPLIER", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
     setInlinePartyError(null);
   }
 
@@ -1299,8 +1316,9 @@ export default function PurchasePage() {
   }
 
   const validItems = form.items.filter(li => li.itemId && n(li.qty) > 0);
-  const needsExpiry = (itemId: string) => Boolean(products.find(p => p.id === itemId)?.trackExpiry);
-  const missingBatch = form.items.some(li => li.itemId && n(li.qty) > 0 && !li.batch);
+  const needsBatch = (itemId: string) => Boolean(settings.enableBatchTracking && products.find(p => p.id === itemId)?.trackBatches);
+  const needsExpiry = (itemId: string) => Boolean(settings.enableExpiryTracking && products.find(p => p.id === itemId)?.trackExpiry);
+  const missingBatch = form.items.some(li => li.itemId && n(li.qty) > 0 && needsBatch(li.itemId) && !li.batch?.batchNo.trim());
   const missingExpiry = form.items.some(
     li => li.itemId && n(li.qty) > 0 && needsExpiry(li.itemId) && (!li.batch?.expDate || !li.batch.expDate.trim())
   );
@@ -1352,13 +1370,13 @@ export default function PurchasePage() {
         purchaseRate: n(li.price),
         vatApplicable: li.vatApplicable,
         batch: {
-          batchNumber: li.batch!.batchNo.trim(),
+          batchNumber: li.batch?.batchNo.trim() ?? "",
           quantity: n(li.qty),
-          expiryDate: li.batch!.expDate || undefined,
-          manufacturingDate: li.batch!.mfgDate || undefined,
-          mrp: li.batch!.mrp === "" ? undefined : n(li.batch!.mrp),
-          salePrice: li.batch!.salePrice === "" ? undefined : n(li.batch!.salePrice),
-          note: li.batch!.note?.trim() || undefined, // ADDED — was being dropped before this
+          expiryDate: li.batch?.expDate || undefined,
+          manufacturingDate: li.batch?.mfgDate || undefined,
+          mrp: !li.batch || li.batch.mrp === "" ? undefined : n(li.batch.mrp),
+          salePrice: !li.batch || li.batch.salePrice === "" ? undefined : n(li.batch.salePrice),
+          note: li.batch?.note?.trim() || undefined, // ADDED — was being dropped before this
         },
       })),
     };
@@ -1824,10 +1842,12 @@ export default function PurchasePage() {
                           const product = products.find(pr => pr.id === li.productId);
                           return (
                             <div key={i} className="flex flex-wrap items-center gap-1.5 text-xs">
-                              <span className="font-medium text-slate-800">{product?.name || "Item"}</span>
-                              <span className="inline-flex items-center gap-1 rounded bg-[#044d73]/10 px-1.5 py-0.2 text-[10px] font-semibold text-[#044d73] border border-[#044d73]/20">
-                                <Boxes className="w-2.5 h-2.5" /> B: {li.batchNumber}
-                              </span>
+                              <span className="font-medium text-slate-800">{product?.name || li.productName || "Item"}</span>
+                              {li.batchNumber && (
+                                <span className="inline-flex items-center gap-1 rounded bg-[#044d73]/10 px-1.5 py-0.2 text-[10px] font-semibold text-[#044d73] border border-[#044d73]/20">
+                                  <Boxes className="w-2.5 h-2.5" /> B: {li.batchNumber}
+                                </span>
+                              )}
                             </div>
                           );
                         })}
@@ -1930,7 +1950,7 @@ export default function PurchasePage() {
           lines={returning.items.map((li) => ({
             id: li.id,
             variantId: li.productId,
-            name: products.find((pr) => pr.id === li.productId)?.name || "Item",
+            name: products.find((pr) => pr.id === li.productId)?.name || li.productName || "Item",
             batchNumber: li.batchNumber,
             quantity: li.quantity,
             returnedQuantity: li.returnedQuantity ?? 0,
@@ -2120,11 +2140,15 @@ export default function PurchasePage() {
                         return (
                           <tr key={li.id || idx} className="hover:bg-slate-50/50">
                             <td className="py-2.5 px-3 text-slate-400">{idx + 1}</td>
-                            <td className="py-2.5 px-3 font-medium text-slate-800">{product?.name || "—"}</td>
+                            <td className="py-2.5 px-3 font-medium text-slate-800">{product?.name || li.productName || "—"}</td>
                             <td className="py-2.5 px-3">
-                              <span className="inline-flex items-center gap-1 rounded bg-[#044d73]/10 px-2 py-0.5 text-[11px] font-semibold text-[#044d73] border border-[#044d73]/20">
-                                <Boxes className="w-3 h-3" /> {li.batchNumber}
-                              </span>
+                              {li.batchNumber ? (
+                                <span className="inline-flex items-center gap-1 rounded bg-[#044d73]/10 px-2 py-0.5 text-[11px] font-semibold text-[#044d73] border border-[#044d73]/20">
+                                  <Boxes className="w-3 h-3" /> {li.batchNumber}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
                             </td>
                             <td className="py-2.5 px-3 text-slate-600">{li.expiryDate}</td>
                             <td className="py-2.5 px-3 font-semibold text-slate-800 text-center">{li.quantity}</td>
@@ -2366,6 +2390,21 @@ export default function PurchasePage() {
 
                             <div>
                               <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                Party Type <span className="text-red-500">*</span>
+                              </label>
+                              <select
+                                value={inlineParty.partyType}
+                                onChange={(e) => setInlineParty((p) => ({ ...p, partyType: e.target.value as "SUPPLIER" | "CUSTOMER" | "BOTH" }))}
+                                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm text-slate-700 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
+                              >
+                                <option value="SUPPLIER">Supplier</option>
+                                <option value="CUSTOMER">Customer</option>
+                                <option value="BOTH">Both (Supplier &amp; Customer)</option>
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                                 Contact Person (optional)
                               </label>
                               <input
@@ -2530,8 +2569,10 @@ export default function PurchasePage() {
                         <tbody className="block divide-y divide-slate-100 lg:table-row-group">
                           {form.items.map((line, idx) => {
                             const isExpanded = expandedLineIds.includes(line.id);
-                            const hasValidBatch = !!line.batch && (!needsExpiry(line.itemId) || line.batch.expDate.trim() !== "");
-                            const isMissingBatch = !!line.itemId && n(line.qty) > 0 && !hasValidBatch;
+                            const lineNeedsBatch = needsBatch(line.itemId);
+                            const lineNeedsExpiry = needsExpiry(line.itemId);
+                            const hasValidBatch = !!line.batch && (!lineNeedsBatch || line.batch.batchNo.trim() !== "") && (!lineNeedsExpiry || line.batch.expDate.trim() !== "");
+                            const isMissingBatch = !!line.itemId && n(line.qty) > 0 && (lineNeedsBatch || lineNeedsExpiry) && !hasValidBatch;
 
                             return (
                               <Fragment key={line.id}>
@@ -2553,8 +2594,11 @@ export default function PurchasePage() {
                                           qty: line.qty || 1,
                                           batch: { ...emptyBatch(line.qty || 1), salePrice: product.salePrice || "", mrp: product.mrp ?? "" },
                                         });
-                                        if (!expandedLineIds.includes(line.id)) {
+                                        const prodNeedsBatch = (settings.enableBatchTracking && product.trackBatches) || (settings.enableExpiryTracking && product.trackExpiry);
+                                        if (prodNeedsBatch && !expandedLineIds.includes(line.id)) {
                                           setExpandedLineIds(prev => [...prev, line.id]);
+                                        } else if (!prodNeedsBatch) {
+                                          setExpandedLineIds(prev => prev.filter(id => id !== line.id));
                                         }
                                       }}
                                     />
@@ -2603,7 +2647,11 @@ export default function PurchasePage() {
                                   </td>
                                   <td className="order-9 col-span-2 sm:col-span-3 lg:order-0 lg:col-span-1 lg:py-3 lg:px-3">
                                     <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">Batch Details</span>
-                                    {hasValidBatch ? (
+                                    {!line.itemId ? (
+                                      <span className="text-slate-400 italic text-[11px]">Select an item first</span>
+                                    ) : !lineNeedsBatch && !lineNeedsExpiry ? (
+                                      <span className="text-slate-400 italic text-[11px]">No batch needed</span>
+                                    ) : hasValidBatch ? (
                                       <button
                                         type="button"
                                         onClick={() => toggleBatchExpand(line.id)}
@@ -2623,7 +2671,7 @@ export default function PurchasePage() {
                                           }`}
                                       >
                                         <Boxes className="w-3.5 h-3.5" />
-                                        <span>Enter Batch</span>
+                                        <span>{lineNeedsBatch || lineNeedsExpiry ? "Enter Batch" : "Optional"}</span>
                                         <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
                                       </button>
                                     )}
@@ -2641,7 +2689,7 @@ export default function PurchasePage() {
                                   </td>
                                 </tr>
 
-                                {isExpanded && (
+                                {isExpanded && (lineNeedsBatch || lineNeedsExpiry) && (
                                   <tr className="block bg-slate-50/80 border-b border-slate-200 animate-in fade-in duration-150 lg:table-row">
                                     <td colSpan={8} className="block p-3 lg:table-cell lg:p-3.5 lg:pl-10 lg:pr-6">
                                       <div className="rounded-xl border border-[#044d73]/25 bg-white p-4 shadow-sm space-y-3.5">
@@ -2751,7 +2799,7 @@ export default function PurchasePage() {
                   {(missingBatch || missingExpiry) && (
                     <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 p-2.5 px-3 text-xs text-amber-700">
                       <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
-                      <span>Expiry Date is required for items that expire.</span>
+                      <span>{missingBatch ? "Batch number is required for batch-tracked items." : "Expiry Date is required for items that expire."}</span>
                     </div>
                   )}
                 </Section>

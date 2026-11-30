@@ -9,7 +9,22 @@ import { useToast } from "@/components/ui/toast";
 import { errorMessage, post, put } from "@/lib/client/api";
 import { useAction, useApi } from "@/lib/client/hooks";
 import { useSession } from "@/lib/client/session";
-import type { TaxRate, Unit } from "@/lib/client/types";
+
+interface Unit {
+  id: string;
+  code: string;
+  name: string;
+  allowDecimal: boolean;
+  isActive: boolean;
+}
+
+interface TaxRate {
+  id: string;
+  name: string;
+  rate?: string;
+  isDefault: boolean;
+  isActive: boolean;
+}
 
 export interface ProductDetail {
   id: string;

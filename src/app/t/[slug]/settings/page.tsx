@@ -30,6 +30,8 @@ interface OrgDetails {
     phone: string;
     email: string;
     currencySymbol: string;
+    enableBatchTracking: boolean;
+    enableExpiryTracking: boolean;
 }
 
 interface LocationRow {
@@ -43,7 +45,7 @@ interface LocationRow {
     loginEmail: string | null;
 }
 
-const emptyLocation = { name: "", code: "", address: "", phone: "", isDefault: false, loginEmail: "", loginPassword: "" };
+const emptyLocation = { name: "", code: "", address: "", phone: "", isDefault: false };
 
 // A location's own login: signing in with it opens that location only, as a Manager.
 interface LoginForm {
@@ -141,9 +143,6 @@ export default function SettingsPage() {
             address: locationForm.address.trim() || null,
             phone: locationForm.phone.trim() || null,
             ...(locationForm.isDefault && { isDefault: true }),
-            ...(!locationForm.id && {
-                login: { email: locationForm.loginEmail.trim(), password: locationForm.loginPassword },
-            }),
         };
         try {
             if (locationForm.id) await api.patch(`/api/locations/${locationForm.id}`, payload);
@@ -208,7 +207,12 @@ export default function SettingsPage() {
                     phone: orgForm.phone || null,
                     email: orgForm.email || null,
                 },
-                settings: { taxRegistered: orgForm.vatRegistered, currencySymbol: orgForm.currencySymbol || "Rs." },
+                settings: {
+                    taxRegistered: orgForm.vatRegistered,
+                    currencySymbol: orgForm.currencySymbol || "Rs.",
+                    enableBatchTracking: orgForm.enableBatchTracking || orgForm.enableExpiryTracking,
+                    enableExpiryTracking: orgForm.enableExpiryTracking,
+                },
             };
             // Logo is only sent when a new file was actually chosen this session —
             // avoids re-uploading on every unrelated field save.
@@ -486,6 +490,28 @@ export default function SettingsPage() {
                                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
                             />
                         </div>
+
+                        <div className="sm:col-span-2 flex flex-col sm:flex-row gap-4 sm:gap-8 pt-1">
+                            <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={orgForm.enableBatchTracking || orgForm.enableExpiryTracking}
+                                    disabled={orgForm.enableExpiryTracking}
+                                    onChange={(e) => setOrgForm({ ...orgForm, enableBatchTracking: e.target.checked })}
+                                    className="h-4 w-4 rounded border-slate-300 accent-[#044d73]"
+                                />
+                                Enable batch tracking (on purchases &amp; sales)
+                            </label>
+                            <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={orgForm.enableExpiryTracking}
+                                    onChange={(e) => setOrgForm({ ...orgForm, enableExpiryTracking: e.target.checked, enableBatchTracking: e.target.checked || orgForm.enableBatchTracking })}
+                                    className="h-4 w-4 rounded border-slate-300 accent-[#044d73]"
+                                />
+                                Enable expiry date tracking
+                            </label>
+                        </div>
                     </div>
 
                     <div className="flex items-center justify-end pt-4 border-t border-slate-100">
@@ -706,8 +732,6 @@ export default function SettingsPage() {
                                                     address: loc.address ?? "",
                                                     phone: loc.phone ?? "",
                                                     isDefault: loc.isDefault,
-                                                    loginEmail: "",
-                                                    loginPassword: "",
                                                 });
                                             }}
                                             className="flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
@@ -848,37 +872,6 @@ export default function SettingsPage() {
                                 />
                                 Default location
                             </label>
-                            {!locationForm.id && (
-                                <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-lg border border-slate-200 bg-slate-50/60 p-3.5">
-                                    <div className="sm:col-span-2">
-                                        <p className="font-bold text-slate-800 flex items-center gap-1.5"><KeyRound className="h-3.5 w-3.5 text-[#044d73]" /> Location login</p>
-                                        <p className="text-[11px] text-slate-500 mt-0.5">Staff at this location sign in with this. It opens this location only.</p>
-                                    </div>
-                                    <div className="sm:col-span-2">
-                                        <label className="block font-semibold text-slate-700 mb-1.5">Login email</label>
-                                        <input
-                                            type="email" required autoComplete="off" value={locationForm.loginEmail}
-                                            onChange={(e) => setLocationForm({ ...locationForm, loginEmail: e.target.value })}
-                                            placeholder="e.g. newroad@yourshop.com"
-                                            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
-                                        />
-                                    </div>
-                                    <div className="sm:col-span-2">
-                                        <label className="block font-semibold text-slate-700 mb-1.5">Password</label>
-                                        <div className="relative">
-                                            <input
-                                                type={showLoginPassword ? "text" : "password"} required minLength={8} autoComplete="new-password" value={locationForm.loginPassword}
-                                                onChange={(e) => setLocationForm({ ...locationForm, loginPassword: e.target.value })}
-                                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73] pr-9"
-                                            />
-                                            <button type="button" onClick={() => setShowLoginPassword((v) => !v)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" aria-label="Show password">
-                                                {showLoginPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                                            </button>
-                                        </div>
-                                        <p className="text-[11px] text-slate-400 mt-1">8+ characters with letters and numbers</p>
-                                    </div>
-                                </div>
-                            )}
                             {locationError && (
                                 <div className="sm:col-span-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-red-600 font-medium">{locationError}</div>
                             )}
@@ -899,7 +892,7 @@ export default function SettingsPage() {
     );
 }
 
-function toOrgForm(data: { organization: { name: string; logoUrl: string | null; taxId: string | null; address: string | null; phone: string | null; email: string | null }; settings: { taxRegistered: boolean; currencySymbol: string } }): OrgDetails {
+function toOrgForm(data: { organization: { name: string; logoUrl: string | null; taxId: string | null; address: string | null; phone: string | null; email: string | null }; settings: { taxRegistered: boolean; currencySymbol: string; enableBatchTracking?: boolean; enableExpiryTracking?: boolean } }): OrgDetails {
     const o = data.organization;
     return {
         businessName: o.name,
@@ -910,5 +903,7 @@ function toOrgForm(data: { organization: { name: string; logoUrl: string | null;
         phone: o.phone ?? "",
         email: o.email ?? "",
         currencySymbol: data.settings.currencySymbol,
+        enableBatchTracking: Boolean(data.settings.enableBatchTracking),
+        enableExpiryTracking: Boolean(data.settings.enableExpiryTracking),
     };
 }

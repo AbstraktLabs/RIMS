@@ -86,6 +86,9 @@ interface Product {
   unit: string;
   alternativeUnit: string | null;
   stockQuantity: number;
+  trackBatches?: boolean;
+  salePrice?: number;
+  mrp?: number | null;
 }
 
 interface ApiBatch {
@@ -174,6 +177,10 @@ interface SaleRecord {
   items: Array<{
     id: string;
     productId: string;
+    productName?: string;
+    unit?: string;
+    hsCode?: string | null;
+    sku?: string;
     batchId: string;
     quantity: number;
     returnedQuantity?: number;
@@ -847,8 +854,18 @@ export default function SalesPage() {
 
 
   const [showNewCustomerInline, setShowNewCustomerInline] = useState(false);
-  const [inlineCust, setInlineCust] = useState({
+  const [inlineCust, setInlineCust] = useState<{
+    name: string;
+    partyType: "CUSTOMER" | "SUPPLIER" | "BOTH";
+    contactPerson: string;
+    phone: string;
+    email: string;
+    panVatNumber: string;
+    paymentTerms: string;
+    address: string;
+  }>({
     name: "",
+    partyType: "CUSTOMER",
     contactPerson: "",
     phone: "",
     email: "",
@@ -869,7 +886,7 @@ export default function SalesPage() {
 
     const payload: {
       name: string;
-      partyType: "CUSTOMER";
+      partyType: "CUSTOMER" | "SUPPLIER" | "BOTH";
       contactPerson?: string;
       phone?: string;
       email?: string;
@@ -878,7 +895,7 @@ export default function SalesPage() {
       paymentTerms?: string;
     } = {
       name: inlineCust.name.trim(),
-      partyType: "CUSTOMER",
+      partyType: inlineCust.partyType,
     };
     if (inlineCust.contactPerson.trim()) payload.contactPerson = inlineCust.contactPerson.trim();
     if (inlineCust.phone.trim()) payload.phone = inlineCust.phone.trim();
@@ -890,14 +907,16 @@ export default function SalesPage() {
     try {
       const res = await api.post("/api/parties", payload);
       const created: Customer = { ...res.data.party, panVatNumber: res.data.party.taxId, status: true };
-      setCustomers((prev) => [created, ...prev]);
-      setForm((p) => ({
-        ...p,
-        partyId: created.id,
-        partyName: created.name,
-      }));
+      if (inlineCust.partyType !== "SUPPLIER") {
+        setCustomers((prev) => [created, ...prev]);
+        setForm((p) => ({
+          ...p,
+          partyId: created.id,
+          partyName: created.name,
+        }));
+      }
       setShowNewCustomerInline(false);
-      setInlineCust({ name: "", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
+      setInlineCust({ name: "", partyType: "CUSTOMER", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
     } catch (err: any) {
       setInlineCustError(
         err?.response?.data?.details?.fieldErrors?.email?.[0] ||
@@ -910,7 +929,7 @@ export default function SalesPage() {
   }
 
   function handleStartNewCustomerInline(initialName: string = "") {
-    setInlineCust({ name: initialName, contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
+    setInlineCust({ name: initialName, partyType: "CUSTOMER", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
     setInlineCustError(null);
     setShowNewCustomerInline(true);
   }
@@ -922,7 +941,7 @@ export default function SalesPage() {
     setForm(emptyForm(vatDefault));
     setSaveError(null);
     setShowNewCustomerInline(false);
-    setInlineCust({ name: "", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
+    setInlineCust({ name: "", partyType: "CUSTOMER", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
     setInlineCustError(null);
     setIsModalOpen(true);
   }
@@ -954,12 +973,12 @@ export default function SalesPage() {
 
       return {
         sn: index + 1,
-        itemCode: prod?.aliasName || `ITM-${String(index + 1).padStart(3, "0")}`,
-        hsNo: prod?.hsnCode || "—",
-        name: prod?.name || "Product",
+        itemCode: prod?.aliasName || li.sku || `ITM-${String(index + 1).padStart(3, "0")}`,
+        hsNo: prod?.hsnCode || li.hsCode || "—",
+        name: prod?.name || li.productName || "Product",
         company: prod?.manufacturer || "—",
         quantity: Number(li.quantity),
-        unit: prod?.unit || "Pcs",
+        unit: prod?.unit || li.unit || "Pcs",
         rate: Number(li.salePrice),
         amount: amt,
         batchNumber: li.batch?.batchNumber,
@@ -1047,8 +1066,8 @@ export default function SalesPage() {
         return {
           id: crypto.randomUUID(),
           productId: it.productId,
-          productName: product?.name ?? "",
-          unit: product?.unit ?? "",
+          productName: product?.name ?? it.productName ?? "",
+          unit: product?.unit ?? it.unit ?? "",
           batchId: it.batchId,
           batchNo: currentBatch?.batchNumber ?? "",
           batchExpDate: currentBatch?.expiryDate ?? "",
@@ -1069,7 +1088,7 @@ export default function SalesPage() {
     setEditingSaleId(null);
     setSaveError(null);
     setShowNewCustomerInline(false);
-    setInlineCust({ name: "", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
+    setInlineCust({ name: "", partyType: "CUSTOMER", contactPerson: "", phone: "", email: "", panVatNumber: "", paymentTerms: "", address: "" });
     setInlineCustError(null);
   }
 
@@ -1078,6 +1097,7 @@ export default function SalesPage() {
   }
 
   async function handleSelectItem(lineId: string, product: Product) {
+    const batchTracked = Boolean(settings.enableBatchTracking && product.trackBatches);
     updateLine(lineId, {
       productId: product.id,
       productName: product.name,
@@ -1085,11 +1105,13 @@ export default function SalesPage() {
       batchId: "",
       batchNo: "",
       batchExpDate: "",
-      batchStock: 0,
+      batchStock: batchTracked ? 0 : product.stockQuantity,
       availableBatches: [],
-      loadingBatches: true,
+      loadingBatches: batchTracked,
+      price: batchTracked ? 0 : Number(product.salePrice ?? product.mrp ?? 0),
       qty: 1,
     });
+    if (!batchTracked) return;
     try {
       const res = await api.get(`/api/inventory/variants/${product.id}/batches`, { params: editingSaleId ? { saleId: editingSaleId } : {} });
       const batches: ApiBatch[] = res.data.batches; // already FEFO-ordered by the backend
@@ -1148,10 +1170,15 @@ export default function SalesPage() {
 
   /* ---- validation ---- */
 
-  const validItems = form.items.filter((li) => li.productId && li.batchId && n(li.qty) > 0);
-  const missingBatch = form.items.some((li) => li.productId && n(li.qty) > 0 && !li.batchId);
+  const needsBatch = (productId: string) => Boolean(settings.enableBatchTracking && products.find((p) => p.id === productId)?.trackBatches);
+  const validItems = form.items.filter((li) => li.productId && (!needsBatch(li.productId) || li.batchId) && n(li.qty) > 0);
+  const missingBatch = form.items.some((li) => li.productId && needsBatch(li.productId) && n(li.qty) > 0 && !li.batchId);
   const hasExceededBatchStock = form.items.some(
-    (li) => li.batchId && n(li.qty) > 0 && (li.batchStock <= 0 || n(li.qty) > li.batchStock)
+    (li) =>
+      li.productId &&
+      (needsBatch(li.productId) ? !!li.batchId : !settings.allowNegativeStock) &&
+      n(li.qty) > 0 &&
+      (li.batchStock <= 0 || n(li.qty) > li.batchStock)
   );
 
   const subtotal = subtotalOf(form.items);
@@ -1195,7 +1222,7 @@ export default function SalesPage() {
       prescriptionNote: form.prescriptionNote.trim() || undefined,
       items: validItems.map((li) => ({
         productId: li.productId,
-        batchId: li.batchId, // required — matches the backend's manual-only contract
+        batchId: li.batchId || undefined,
         quantity: n(li.qty),
         salePrice: n(li.price),
         vatApplicable: li.vatApplicable,
@@ -1384,7 +1411,7 @@ export default function SalesPage() {
     s.items.map((li) => ({
       id: li.id,
       variantId: li.productId,
-      name: products.find((p) => p.id === li.productId)?.name || "Item",
+      name: products.find((p) => p.id === li.productId)?.name || li.productName || "Item",
       batchNumber: li.batch?.batchNumber,
       quantity: li.quantity,
       returnedQuantity: li.returnedQuantity ?? 0,
@@ -1631,7 +1658,7 @@ export default function SalesPage() {
                           const product = products.find((p) => p.id === li.productId);
                           return (
                             <div key={i} className="flex flex-wrap items-center gap-1.5 text-xs">
-                              <span className="font-medium text-slate-800">{product?.name || "Item"}</span>
+                              <span className="font-medium text-slate-800">{product?.name || li.productName || "Item"}</span>
                               {li.batch?.batchNumber && (
                                 <span className="inline-flex items-center gap-1 rounded bg-[#044d73]/10 px-1.5 py-0.2 text-[10px] font-semibold text-[#044d73] border border-[#044d73]/20">
                                   <Boxes className="w-2.5 h-2.5" /> B: {li.batch.batchNumber}
@@ -1917,7 +1944,7 @@ export default function SalesPage() {
                         return (
                           <tr key={li.id || idx} className="hover:bg-slate-50/50">
                             <td className="py-2.5 px-3 text-slate-400">{idx + 1}</td>
-                            <td className="py-2.5 px-3 font-medium text-slate-800">{product?.name || "—"}</td>
+                            <td className="py-2.5 px-3 font-medium text-slate-800">{product?.name || li.productName || "—"}</td>
                             <td className="py-2.5 px-3">
                               {li.batch?.batchNumber ? (
                                 <span className="inline-flex items-center gap-1 rounded bg-[#044d73]/10 px-2 py-0.5 text-[11px] font-semibold text-[#044d73] border border-[#044d73]/20">
@@ -2100,6 +2127,21 @@ export default function SalesPage() {
 
                             <div>
                               <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                Party Type <span className="text-red-500">*</span>
+                              </label>
+                              <select
+                                value={inlineCust.partyType}
+                                onChange={(e) => setInlineCust((p) => ({ ...p, partyType: e.target.value as "CUSTOMER" | "SUPPLIER" | "BOTH" }))}
+                                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm text-slate-700 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
+                              >
+                                <option value="CUSTOMER">Customer</option>
+                                <option value="SUPPLIER">Supplier</option>
+                                <option value="BOTH">Both (Customer &amp; Supplier)</option>
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                                 Contact Person (optional)
                               </label>
                               <input
@@ -2251,7 +2293,12 @@ export default function SalesPage() {
                         </thead>
                         <tbody className="block divide-y divide-slate-100 lg:table-row-group">
                           {form.items.map((line, idx) => {
-                            const exceedsStock = !!line.batchId && n(line.qty) > 0 && (line.batchStock <= 0 || n(line.qty) > line.batchStock);
+                            const lineNeedsBatch = needsBatch(line.productId);
+                            const exceedsStock =
+                              !!line.productId &&
+                              (lineNeedsBatch ? !!line.batchId : !settings.allowNegativeStock) &&
+                              n(line.qty) > 0 &&
+                              (line.batchStock <= 0 || n(line.qty) > line.batchStock);
 
                             return (
                               <tr key={line.id} className={`grid grid-cols-2 gap-x-2.5 gap-y-2 p-2.5 transition-colors sm:grid-cols-4 lg:table-row lg:p-0 ${exceedsStock ? "bg-red-50/40" : "hover:bg-slate-50/50"}`}>
@@ -2269,6 +2316,8 @@ export default function SalesPage() {
                                   <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">Batch</span>
                                   {!line.productId ? (
                                     <span className="text-slate-400 italic text-[11px]">Select an item first</span>
+                                  ) : !lineNeedsBatch ? (
+                                    <span className="text-slate-400 italic text-[11px]">No batch needed</span>
                                   ) : (
                                     <BatchPicker
                                       batches={line.availableBatches}

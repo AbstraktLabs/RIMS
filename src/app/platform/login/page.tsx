@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { AuthCard, PrimarySubmit } from "@/components/auth-card";
 import { Field, Input } from "@/components/ui/form";
 import { Alert } from "@/components/ui/primitives";
@@ -10,6 +10,7 @@ import { errorMessage, post } from "@/lib/client/api";
 export default function PlatformLoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -39,7 +40,25 @@ export default function PlatformLoginPage() {
             <Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </Field>
           <Field label="Password">
-            <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <div className="relative">
+              <Input
+                type={show ? "text" : "password"}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="pr-10"
+              />
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={show ? "Hide password" : "Show password"}
+                onClick={() => setShow((s) => !s)}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#044d73]"
+              >
+                {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </Field>
           <PrimarySubmit loading={loading}>Sign in</PrimarySubmit>
         </form>

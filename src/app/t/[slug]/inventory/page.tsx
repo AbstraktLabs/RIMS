@@ -88,6 +88,7 @@ interface ItemForm {
   altUnit: string;
   altFactor: Num;
   minStockLevel: Num;
+  trackBatches: boolean;
   trackExpiry: boolean;
   // single item (no sizes / colours)
   salePrice: Num;
@@ -115,6 +116,7 @@ export interface Item {
   minStockLevel: number;
   stockQuantity: number;
   totalBatches: number;
+  trackBatches: boolean;
   trackExpiry: boolean;
   hasVariants: boolean;
   variantOptions: { name: string; values: string[] }[];
@@ -153,6 +155,7 @@ interface ApiItem {
   lowStockThreshold: number;
   stockQuantity: number;
   totalBatches: number;
+  trackBatches: boolean;
   trackExpiry: boolean;
   hasVariants: boolean;
   variantOptions: { name: string; values: string[] }[];
@@ -180,6 +183,7 @@ const EMPTY_FORM: ItemForm = {
   altUnit: "",
   altFactor: "",
   minStockLevel: "",
+  trackBatches: false,
   trackExpiry: false,
   salePrice: "",
   mrp: "",
@@ -211,6 +215,7 @@ function toItem(p: ApiItem): Item {
     minStockLevel: p.lowStockThreshold ?? 0,
     stockQuantity: p.stockQuantity,
     totalBatches: p.totalBatches,
+    trackBatches: p.trackBatches ?? false,
     trackExpiry: p.trackExpiry,
     hasVariants: p.hasVariants,
     variantOptions: p.variantOptions ?? [],
@@ -847,6 +852,7 @@ export default function InventoryPage() {
       altUnit: item.altUnit,
       altFactor: item.altFactor ?? "",
       minStockLevel: item.minStockLevel,
+      trackBatches: item.trackBatches,
       trackExpiry: item.trackExpiry,
       salePrice: single?.sellingPrice ?? "",
       mrp: single?.mrp ?? "",
@@ -956,6 +962,7 @@ export default function InventoryPage() {
       taxRateId: editingItem?.taxRateId ?? null,
       lowStockThreshold: n(form.minStockLevel),
       description: form.description.trim() || null,
+      trackBatches: form.trackBatches || form.trackExpiry,
       trackExpiry: form.trackExpiry,
       variantOptions: options,
       variants,
@@ -1857,12 +1864,24 @@ export default function InventoryPage() {
                       onChange={(v) => setField("minStockLevel", v)}
                     />
                   </Field>
+                  <Field label="Batch Tracking" hint="Require batch numbers on purchases &amp; sales">
+                    <label className="flex h-[46px] cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={form.trackBatches || form.trackExpiry}
+                        disabled={form.trackExpiry}
+                        onChange={(e) => setField("trackBatches", e.target.checked)}
+                        className="h-4 w-4 accent-[#044d73]"
+                      />
+                      Track batch numbers
+                    </label>
+                  </Field>
                   <Field label="Expiry Date" hint="Ask for an expiry date on every purchase batch">
                     <label className="flex h-[46px] cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-700">
                       <input
                         type="checkbox"
                         checked={form.trackExpiry}
-                        onChange={(e) => setField("trackExpiry", e.target.checked)}
+                        onChange={(e) => setForm((p) => ({ ...p, trackExpiry: e.target.checked, trackBatches: e.target.checked || p.trackBatches }))}
                         className="h-4 w-4 accent-[#044d73]"
                       />
                       This item has an expiry date
