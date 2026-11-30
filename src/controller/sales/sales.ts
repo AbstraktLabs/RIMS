@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db, type Tx } from "@/db";
@@ -26,7 +27,7 @@ import { countAll, likePattern, offsetFor, pageOf } from "../_shared/paging";
 import { loadParty } from "../_shared/parties";
 import { recordPayment, refreshSalePayment, voidPaymentsFor } from "../_shared/payments";
 import { nextDocumentNumber } from "../_shared/sequences";
-import { issueStock, linkSerials, loadVariants, receiveStock } from "../_shared/stock";
+import { issueStock, linkSerials, loadVariants, lockStockLevels, receiveStock } from "../_shared/stock";
 import { totalsOrBadRequest } from "../_shared/totals";
 import { getSettings, resolveLocationFilter, resolveLocationId } from "../_shared/tenant";
 import { qcol } from "../_shared/sql";
@@ -68,6 +69,7 @@ async function writeSale(
       auth.organizationId,
       input.items.map((i) => i.variantId),
     );
+    await lockStockLevels(tx, auth.organizationId, locationId, input.items.map((i) => i.variantId));
 
     const lines = input.items.map((l) => {
       const v = variants.get(l.variantId)!;
@@ -107,7 +109,9 @@ async function writeSale(
 
     const saleDay = input.saleDate ?? today;
     if (saleDay > today) throw badRequest("Sale date can't be in the future");
-    const invoiceNumber = existing ? existing.invoiceNumber : await nextDocumentNumber(tx, auth.organizationId, "SALE");
+    // A new sale gets its real number as the last step (see below), so the shop-wide
+    // number lock is held for milliseconds instead of the whole stock-and-payment work.
+    const invoiceNumber = existing ? existing.invoiceNumber : `~${randomUUID().replaceAll("-", "")}`;
     const header = {
         organizationId: auth.organizationId,
         locationId,
@@ -209,6 +213,10 @@ async function writeSale(
       });
     }
     await refreshSalePayment(tx, sale.id);
+    if (!existing) {
+      const number = await nextDocumentNumber(tx, auth.organizationId, "SALE");
+      await tx.update(sales).set({ invoiceNumber: number }).where(eq(sales.id, sale.id));
+    }
     return sale.id;
   }
 }

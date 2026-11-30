@@ -79,13 +79,18 @@ export async function listItems(auth: AuthContext) {
     : [];
 
   const units_ = new Map((await db.select({ id: units.id, code: units.code }).from(units).where(eq(units.organizationId, auth.organizationId))).map((u) => [u.id, u.code]));
+  // group once; filtering the whole variant list per item was O(items × variants)
+  const byProduct = new Map<string, typeof variants>();
+  for (const v of variants) {
+    const list = byProduct.get(v.productId);
+    if (list) list.push(v);
+    else byProduct.set(v.productId, [v]);
+  }
 
   return {
     locationId,
     items: rows.map((r) => {
-      const vs = variants
-        .filter((v) => v.productId === r.id)
-        .map((v) => ({
+      const vs = (byProduct.get(r.id) ?? []).map((v) => ({
           ...v,
           costPrice: num(v.costPrice),
           sellingPrice: num(v.sellingPrice),
