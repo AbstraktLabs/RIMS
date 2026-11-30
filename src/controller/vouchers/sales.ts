@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { parties, payments, saleItems, saleReturns, sales, stockLots } from "@/db/schema";
+import { parties, payments, productVariants, products, saleItems, saleReturns, sales, stockLots, units } from "@/db/schema";
 import type { AuthContext } from "@/lib/api/handler";
 import { badRequest, conflict, notFound } from "@/lib/errors";
 import { num, round2 } from "@/lib/num";
@@ -26,7 +26,7 @@ export const saleVoucherSchema = z.object({
     .array(
       z.object({
         productId: uuid, // the variant id
-        batchId: uuid,
+        batchId: uuid.optional().nullable(),
         quantity,
         salePrice: money,
         vatApplicable: z.boolean().default(false),
@@ -48,7 +48,7 @@ function toSaleInput(v: SaleVoucherInput, carried: CarriedPayment[] | null): Sal
     unitPrice: i.salePrice,
     discount: 0,
     taxRate: i.vatApplicable ? v.vatRate : 0,
-    lotId: i.batchId,
+    lotId: i.batchId || null,
     serials: [],
   }));
   const doc = { taxMode, discount: v.discount, otherCharges: v.freightCharges, roundOff: v.roundOff } as const;
@@ -101,8 +101,17 @@ async function records(where: ReturnType<typeof and>, page?: { page: number; lim
         lineTotal: saleItems.lineTotal,
         lotNumber: stockLots.lotNumber,
         expiryDate: stockLots.expiryDate,
+        productName: products.name,
+        variantName: productVariants.name,
+        isDefault: productVariants.isDefault,
+        unitCode: units.code,
+        hsCode: products.hsCode,
+        sku: productVariants.sku,
       })
       .from(saleItems)
+      .innerJoin(productVariants, eq(productVariants.id, saleItems.variantId))
+      .innerJoin(products, eq(products.id, productVariants.productId))
+      .innerJoin(units, eq(units.id, products.unitId))
       .leftJoin(stockLots, eq(stockLots.id, saleItems.lotId))
       .where(inArray(saleItems.saleId, ids))
       .orderBy(asc(saleItems.position), asc(saleItems.id)),
@@ -138,6 +147,10 @@ async function records(where: ReturnType<typeof and>, page?: { page: number; lim
       .map((i) => ({
         id: i.id,
         productId: i.variantId,
+        productName: i.isDefault ? i.productName : `${i.productName} (${i.variantName})`,
+        unit: i.unitCode,
+        hsCode: i.hsCode,
+        sku: i.sku,
         batchId: i.lotId ?? "",
         quantity: num(i.quantity),
         returnedQuantity: num(i.quantityReturned),

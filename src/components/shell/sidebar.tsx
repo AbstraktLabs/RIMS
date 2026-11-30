@@ -1,19 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
   Boxes,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
   FileText,
   KeyRound,
   Layers,
   LayoutDashboard,
+  Lock,
   LogOut,
   MapPin,
   Menu,
@@ -127,42 +131,88 @@ interface SwitchableLocation {
  */
 function LocationSwitcher({ collapsed }: { collapsed: boolean }) {
   const { session, switchLocation, base } = useSession();
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [signingInTo, setSigningInTo] = useState<SwitchableLocation | null>(null);
+  const box = useRef<HTMLDivElement>(null);
   const isOwner = session.user.isOwner;
   const { data } = useApi<{ items: SwitchableLocation[] }>(isOwner ? null : "/api/locations/switchable");
   const options: SwitchableLocation[] = isOwner
     ? session.locations.map((l) => ({ id: l.id, name: l.name, needsLogin: false }))
     : (data?.items ?? session.locations.map((l) => ({ id: l.id, name: l.name, needsLogin: false })));
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
   if (options.length < 2 || collapsed) return null;
+  const current = options.find((o) => o.id === session.activeLocationId);
+
   return (
-    <div className="px-4 pb-3">
-      <label className="flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-white">
+    <div ref={box} className="relative px-4 pb-3">
+      <button
+        type="button"
+        disabled={busy}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="Active location"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-left text-white transition-colors hover:bg-white/15 disabled:opacity-60"
+      >
         <MapPin className="h-4 w-4 shrink-0 text-white/70" />
-        <select
-          aria-label="Active location"
-          disabled={busy}
-          value={session.activeLocationId}
-          onChange={async (e) => {
-            const target = options.find((o) => o.id === e.target.value);
-            if (!target) return;
-            if (target.needsLogin) {
-              setSigningInTo(target);
-              return;
-            }
-            setBusy(true);
-            await switchLocation(target.id).catch(() => setBusy(false));
-          }}
-          className="min-w-0 flex-1 cursor-pointer bg-transparent text-xs font-semibold text-white focus:outline-none [&>option]:text-slate-900"
+        <span className="min-w-0 flex-1 truncate text-xs font-semibold">{current?.name ?? "Select location"}</span>
+        <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-white/70 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label="Locations"
+          className="absolute left-4 right-4 z-50 mt-1.5 max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl"
         >
-          {options.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-              {l.needsLogin ? " 🔒" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+          {options.map((l) => {
+            const active = l.id === session.activeLocationId;
+            return (
+              <button
+                key={l.id}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={async () => {
+                  setOpen(false);
+                  if (active) return;
+                  if (l.needsLogin) {
+                    setSigningInTo(l);
+                    return;
+                  }
+                  setBusy(true);
+                  await switchLocation(l.id).catch(() => setBusy(false));
+                }}
+                className={`flex w-full items-center gap-2 px-3 py-2 text-left text-xs transition-colors ${
+                  active ? "bg-[#044d73]/10 font-semibold text-[#044d73]" : "font-medium text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <span className="min-w-0 flex-1 truncate">{l.name}</span>
+                {l.needsLogin && <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />}
+                {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#044d73]" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* rendered on <body> so it sits above the page, not inside the sidebar's layer */}
       {signingInTo && createPortal(<LocationSignIn location={signingInTo} onClose={() => setSigningInTo(null)} home={base} />, document.body)}
     </div>
@@ -172,6 +222,7 @@ function LocationSwitcher({ collapsed }: { collapsed: boolean }) {
 function LocationSignIn({ location, onClose, home }: { location: SwitchableLocation; onClose: () => void; home: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -222,15 +273,26 @@ function LocationSignIn({ location, onClose, home }: { location: SwitchableLocat
           </div>
           <div>
             <label className="mb-1.5 block font-semibold text-slate-700" htmlFor="loc-login-password">Password</label>
-            <input
-              id="loc-login-password"
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
-            />
+            <div className="relative">
+              <input
+                id="loc-login-password"
+                type={showPassword ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 py-2 pl-3 pr-9 text-sm focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
+              />
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword((s) => !s)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#044d73]"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
           {error && <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 font-medium text-red-600">{error}</div>}
         </div>

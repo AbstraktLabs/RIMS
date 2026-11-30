@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { parties, payments, productVariants, purchaseItems, purchases, stockLots } from "@/db/schema";
+import { parties, payments, productVariants, products, purchaseItems, purchases, stockLots, units } from "@/db/schema";
 import type { AuthContext } from "@/lib/api/handler";
 import { badRequest, conflict, notFound } from "@/lib/errors";
 import { num, round2 } from "@/lib/num";
@@ -143,10 +143,18 @@ async function records(where: ReturnType<typeof and>, page?: { page: number; lim
         lineTotal: purchaseItems.lineTotal,
         mrp: productVariants.mrp,
         sellingPrice: productVariants.sellingPrice,
+        productName: products.name,
+        variantName: productVariants.name,
+        isDefault: productVariants.isDefault,
+        unitCode: units.code,
+        hsCode: products.hsCode,
+        sku: productVariants.sku,
         lotNote: stockLots.note,
       })
       .from(purchaseItems)
       .innerJoin(productVariants, eq(productVariants.id, purchaseItems.variantId))
+      .innerJoin(products, eq(products.id, productVariants.productId))
+      .innerJoin(units, eq(units.id, products.unitId))
       .leftJoin(stockLots, eq(stockLots.id, purchaseItems.lotId))
       .where(inArray(purchaseItems.purchaseId, ids))
       .orderBy(asc(purchaseItems.position), asc(purchaseItems.id)),
@@ -190,6 +198,10 @@ async function records(where: ReturnType<typeof and>, page?: { page: number; lim
       .map((i) => ({
         id: i.id,
         productId: i.variantId,
+        productName: i.isDefault ? i.productName : `${i.productName} (${i.variantName})`,
+        unit: i.unitCode,
+        hsCode: i.hsCode,
+        sku: i.sku,
         batchNumber: i.lotNumber ?? "",
         manufacturingDate: i.manufacturingDate,
         expiryDate: i.expiryDate ?? "",

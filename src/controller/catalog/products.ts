@@ -57,10 +57,8 @@ async function exists(tx: Tx, table: typeof categories | typeof brands | typeof 
 }
 
 async function normaliseProduct(tx: Tx, orgId: string, input: CreateProductInput, settings: OrgSettings) {
-  // Like the pharmacy IMS, every purchase line becomes a batch, so batches are
-  // always on. Expiry is opt-in per item (food, cosmetics …).
   const trackExpiry = input.trackExpiry;
-  const trackBatches: boolean = true;
+  const trackBatches = Boolean(input.trackBatches || trackExpiry);
   const trackSerials = input.trackSerials;
 
   if (trackSerials && !settings.enableSerialTracking) throw badRequest("Serial-number tracking is turned off in Settings");
@@ -223,8 +221,6 @@ export async function updateProduct(auth: AuthContext, id: string, input: Create
       .innerJoin(productVariants, eq(productVariants.id, stockLevels.variantId))
       .where(eq(productVariants.productId, id));
     // tracking rules can't change while stock exists — lots/serials would be inconsistent.
-    // Older items stocked before batches were always on keep their batch-less stock.
-    if (!existing.trackBatches && stock.nonZero > 0) product.trackBatches = false;
     const trackingChanged =
       existing.trackBatches !== product.trackBatches ||
       existing.trackSerials !== product.trackSerials ||
