@@ -1,5 +1,6 @@
 "use client";
 
+import { FitText } from "@/components/pharma/animated-stat-value";
 import Link from "next/link";
 import { AlertTriangle, Inbox, Loader2, RotateCcw, type LucideIcon } from "lucide-react";
 import { titleCase } from "@/lib/client/format";
@@ -160,13 +161,10 @@ export function StatCard({
   const a = ACCENTS[accent];
   const body = (
     <div className={`flex h-full items-center justify-between gap-3 rounded-xl border border-l-4 border-slate-200 bg-white p-5 shadow-sm ${a.border} ${href ? "transition-shadow hover:shadow-md" : ""}`}>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{label}</p>
-        <p
-          className={`mt-1 truncate text-2xl font-bold ${a.value}`}
-          title={typeof value === "string" || typeof value === "number" ? String(value) : undefined}
-        >
-          {value}
+        <p className={`mt-1 text-2xl font-bold ${a.value}`}>
+          {typeof value === "string" || typeof value === "number" ? <FitText text={String(value)} /> : value}
         </p>
         {hint && <div className="mt-1 text-[11px] font-medium text-slate-500">{hint}</div>}
       </div>

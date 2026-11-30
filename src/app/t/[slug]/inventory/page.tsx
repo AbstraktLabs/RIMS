@@ -1052,7 +1052,7 @@ export default function InventoryPage() {
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4">
         {[
           {
             label: "Total Items",
@@ -1085,13 +1085,13 @@ export default function InventoryPage() {
         ].map((s) => (
           <div
             key={s.label}
-            className={`rounded-xl border-l-4 ${s.border} border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between`}
+            className={`rounded-xl border-l-4 ${s.border} border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3`}
           >
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">
                 {s.label}
               </p>
-              <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1 break-all">
+              <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1">
                 <AnimatedStatValue value={s.value} />
               </p>
             </div>

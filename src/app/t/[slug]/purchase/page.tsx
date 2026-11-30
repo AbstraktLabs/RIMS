@@ -701,7 +701,7 @@ export default function PurchasePage() {
   const { session, can, settings } = useSession();
   const canManage = can("purchases.manage");
   const currency = settings.currencySymbol || "Rs.";
-  const rs = (v: number) => `${currency} ${v.toFixed(2)}`;
+  const rs = (v: number) => `${currency} ${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const locationId = session.activeLocationId;
   const [purchases, setPurchases] = useState<PurchaseRecord[]>([]);
 
@@ -1559,17 +1559,17 @@ export default function PurchasePage() {
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4">
         {[
           { label: "Total Purchases", value: stats.total, format: undefined, border: "border-l-slate-400", iconBg: "bg-slate-50 text-slate-600", icon: <Receipt className="h-5 w-5 sm:h-6 sm:w-6" /> },
           { label: "Total Spend", value: stats.amount, format: rs, border: "border-l-[#044d73]", iconBg: "bg-[#044d73]/10 text-[#044d73]", icon: <Wallet className="h-5 w-5 sm:h-6 sm:w-6" /> },
           { label: "Cash Purchases", value: stats.cash, format: undefined, border: "border-l-emerald-500", iconBg: "bg-emerald-50 text-emerald-600", icon: <Banknote className="h-5 w-5 sm:h-6 sm:w-6" /> },
           { label: "Credit Purchases", value: stats.credit, format: undefined, border: "border-l-amber-500", iconBg: "bg-amber-50 text-amber-600", icon: <CreditCard className="h-5 w-5 sm:h-6 sm:w-6" /> },
         ].map(s => (
-          <div key={s.label} className={`rounded-xl border-l-4 ${s.border} border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between`}>
-            <div>
+          <div key={s.label} className={`rounded-xl border-l-4 ${s.border} border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3`}>
+            <div className="min-w-0 flex-1">
               <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">{s.label}</p>
-              <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1 break-all">
+              <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1">
                 <AnimatedStatValue value={s.value} format={s.format} />
               </p>
             </div>
