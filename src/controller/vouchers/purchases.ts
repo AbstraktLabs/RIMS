@@ -1,7 +1,7 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { parties, payments, productVariants, products, purchaseItems, purchases, stockLots, units } from "@/db/schema";
+import { parties, payments, productVariants, products, purchaseItems, purchases, serialNumbers, stockLots, units } from "@/db/schema";
 import type { AuthContext } from "@/lib/api/handler";
 import { badRequest, conflict, notFound } from "@/lib/errors";
 import { num, round2 } from "@/lib/num";
@@ -45,6 +45,7 @@ export const purchaseVoucherSchema = z.object({
         productId: uuid, // the variant id
         purchaseRate: money,
         vatApplicable: z.boolean().default(true),
+        serials: z.array(z.string().trim().min(1).max(120)).optional().default([]),
         batch: z.object({
           batchNumber: z.string().trim().max(100).default(""),
           quantity,
@@ -78,7 +79,7 @@ function toPurchaseInput(v: PurchaseVoucherInput, carried: CarriedPayment[] | nu
     lotNumber: it.batch.batchNumber || null,
     manufacturingDate: it.batch.manufacturingDate ?? null,
     expiryDate: it.batch.expiryDate ?? null,
-    serials: [],
+    serials: it.serials ?? [],
     lotNote: it.batch.note ?? null,
     ...(it.batch.mrp !== undefined ? { mrp: it.batch.mrp } : {}),
     ...(it.batch.salePrice !== undefined ? { sellingPrice: it.batch.salePrice } : {}),
@@ -150,6 +151,7 @@ async function records(where: ReturnType<typeof and>, page?: { page: number; lim
         hsCode: products.hsCode,
         sku: productVariants.sku,
         lotNote: stockLots.note,
+        serials: sql<string[]>`coalesce((select array_agg(s.serial_number order by s.serial_number) from ${serialNumbers} s where s.purchase_item_id = ${purchaseItems.id}), '{}')`,
       })
       .from(purchaseItems)
       .innerJoin(productVariants, eq(productVariants.id, purchaseItems.variantId))
@@ -202,6 +204,7 @@ async function records(where: ReturnType<typeof and>, page?: { page: number; lim
         unit: i.unitCode,
         hsCode: i.hsCode,
         sku: i.sku,
+        serials: i.serials,
         batchNumber: i.lotNumber ?? "",
         manufacturingDate: i.manufacturingDate,
         expiryDate: i.expiryDate ?? "",

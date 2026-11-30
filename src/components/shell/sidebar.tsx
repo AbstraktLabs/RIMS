@@ -22,6 +22,7 @@ import {
   MapPin,
   Menu,
   Receipt,
+  ScanBarcode,
   Settings,
   ShoppingCart,
   UserPlus,
@@ -59,7 +60,8 @@ function entries(): Entry[] {
       icon: Boxes,
       items: [
         { href: "/inventory", label: "Inventory", icon: Boxes, perm: "products.view" },
-        { href: "/batches", label: "Batches", icon: Layers, perm: "inventory.view" },
+        { href: "/batches", label: "Batches", icon: Layers, perm: "inventory.view", feature: (s) => s.enableBatchTracking || s.enableExpiryTracking },
+        { href: "/serials", label: "Serials / IMEI", icon: ScanBarcode, perm: "inventory.view", feature: (s) => s.enableSerialTracking },
         { href: "/purchase", label: "Purchase", icon: Receipt, perm: "purchases.view" },
         { href: "/sales", label: "Sales", icon: ShoppingCart, perm: "sales.view" },
       ],

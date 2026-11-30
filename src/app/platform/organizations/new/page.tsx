@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Building2 } from "lucide-react";
-import { Field, FormGrid, Input, Select } from "@/components/ui/form";
+import { Field, FormGrid, Input, PasswordInput, Select } from "@/components/ui/form";
 import { Alert, Button, Card, CardHeader, PageHeader } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/toast";
 import { post } from "@/lib/client/api";
@@ -141,7 +141,7 @@ export default function NewOrganizationPage() {
               <Input type="email" required autoComplete="off" value={f.email} onChange={set("email")} />
             </Field>
             <Field label="First password" required error={fieldErrors.password} hint="8+ characters with letters and numbers">
-              <Input type="password" required autoComplete="new-password" value={f.password} onChange={set("password")} />
+              <PasswordInput required autoComplete="new-password" value={f.password} onChange={set("password")} />
             </Field>
           </FormGrid>
           {error && (

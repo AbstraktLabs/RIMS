@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { parties, payments, productVariants, products, saleItems, saleReturns, sales, stockLots, units } from "@/db/schema";
+import { parties, payments, productVariants, products, saleItems, saleReturns, sales, serialNumbers, stockLots, units } from "@/db/schema";
 import type { AuthContext } from "@/lib/api/handler";
 import { badRequest, conflict, notFound } from "@/lib/errors";
 import { num, round2 } from "@/lib/num";
@@ -30,6 +30,7 @@ export const saleVoucherSchema = z.object({
         quantity,
         salePrice: money,
         vatApplicable: z.boolean().default(false),
+        serials: z.array(z.string().trim().min(1).max(120)).optional().default([]),
       }),
     )
     .min(1)
@@ -49,7 +50,7 @@ function toSaleInput(v: SaleVoucherInput, carried: CarriedPayment[] | null): Sal
     discount: 0,
     taxRate: i.vatApplicable ? v.vatRate : 0,
     lotId: i.batchId || null,
-    serials: [],
+    serials: i.serials ?? [],
   }));
   const doc = { taxMode, discount: v.discount, otherCharges: v.freightCharges, roundOff: v.roundOff } as const;
   const { grandTotal } = totalsOrBadRequest(
@@ -107,6 +108,7 @@ async function records(where: ReturnType<typeof and>, page?: { page: number; lim
         unitCode: units.code,
         hsCode: products.hsCode,
         sku: productVariants.sku,
+        serials: sql<string[]>`coalesce((select array_agg(s.serial_number order by s.serial_number) from ${serialNumbers} s where s.sale_item_id = ${saleItems.id}), '{}')`,
       })
       .from(saleItems)
       .innerJoin(productVariants, eq(productVariants.id, saleItems.variantId))
@@ -151,6 +153,7 @@ async function records(where: ReturnType<typeof and>, page?: { page: number; lim
         unit: i.unitCode,
         hsCode: i.hsCode,
         sku: i.sku,
+        serials: i.serials,
         batchId: i.lotId ?? "",
         quantity: num(i.quantity),
         returnedQuantity: num(i.quantityReturned),

@@ -1,6 +1,7 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { useState } from "react";
+import { Eye, EyeOff, Search, X } from "lucide-react";
 
 const base =
   "w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-sm text-[#212529] placeholder-slate-400 transition-all focus:border-[#044d73] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#044d73]/10 disabled:cursor-not-allowed disabled:opacity-60";
@@ -40,6 +41,25 @@ export function Field({
 
 export function Input({ className = "", ...rest }: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...rest} className={`${base} ${className}`} />;
+}
+
+/** Password input with a show/hide eye toggle button. */
+export function PasswordInput({ className = "", ...rest }: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <input {...rest} type={show ? "text" : "password"} className={`${base} pr-10 ${className}`} />
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={show ? "Hide password" : "Show password"}
+        onClick={() => setShow((s) => !s)}
+        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#044d73]"
+      >
+        {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    </div>
+  );
 }
 
 /** Numeric input that keeps the raw text while typing and reports numbers. */

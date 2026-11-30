@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { Fragment, useState, useRef, useEffect, useCallback, useMemo } from "react";
 import {
   Plus, X, Pencil, Trash2, Search, ChevronDown, ChevronLeft, ChevronRight,
   ShoppingCart, Wallet, CreditCard, Banknote, PackageCheck, Percent, Boxes, Check,
@@ -87,6 +87,7 @@ interface Product {
   alternativeUnit: string | null;
   stockQuantity: number;
   trackBatches?: boolean;
+  trackSerials?: boolean;
   salePrice?: number;
   mrp?: number | null;
 }
@@ -124,6 +125,9 @@ interface LineItemForm {
   batchStock: number; // quantityAvailable of the selected batch, for the max-qty guard
   availableBatches: ApiBatch[];
   loadingBatches: boolean;
+  serials: string[];
+  availableSerials: string[];
+  loadingSerials: boolean;
   qty: Num;
   price: Num;
   vatApplicable: boolean;
@@ -181,6 +185,7 @@ interface SaleRecord {
     unit?: string;
     hsCode?: string | null;
     sku?: string;
+    serials?: string[];
     batchId: string;
     quantity: number;
     returnedQuantity?: number;
@@ -246,6 +251,9 @@ function emptyLine(vat = false): LineItemForm {
     batchStock: 0,
     availableBatches: [],
     loadingBatches: false,
+    serials: [],
+    availableSerials: [],
+    loadingSerials: false,
     qty: "",
     price: "",
     vatApplicable: vat,
@@ -1076,6 +1084,9 @@ export default function SalesPage() {
             : (product?.stockQuantity ?? 0) + it.quantity, // plain items: what is on the shelf plus what this sale already holds
           availableBatches: batches,
           loadingBatches: false,
+          serials: it.serials ?? [],
+          availableSerials: it.serials ?? [],
+          loadingSerials: false,
           qty: it.quantity,
           price: Number(it.salePrice),
           vatApplicable: it.vatApplicable ?? false,
@@ -1100,6 +1111,7 @@ export default function SalesPage() {
 
   async function handleSelectItem(lineId: string, product: Product) {
     const batchTracked = Boolean(product.trackBatches);
+    const serialTracked = Boolean(settings.enableSerialTracking && product.trackSerials);
     updateLine(lineId, {
       productId: product.id,
       productName: product.name,
@@ -1110,9 +1122,21 @@ export default function SalesPage() {
       batchStock: batchTracked ? 0 : product.stockQuantity,
       availableBatches: [],
       loadingBatches: batchTracked,
+      serials: [],
+      availableSerials: [],
+      loadingSerials: serialTracked,
       price: batchTracked ? 0 : Number(product.salePrice ?? product.mrp ?? 0),
       qty: 1,
     });
+    if (serialTracked) {
+      api
+        .get(`/api/variants/${product.id}/serials`, { params: locationId ? { locationId } : {} })
+        .then((res) => {
+          const items: { serialNumber: string }[] = res.data.items ?? [];
+          updateLine(lineId, { availableSerials: items.map((x) => x.serialNumber), loadingSerials: false });
+        })
+        .catch(() => updateLine(lineId, { loadingSerials: false }));
+    }
     if (!batchTracked) return;
     try {
       const res = await api.get(`/api/inventory/variants/${product.id}/batches`, { params: editingSaleId ? { saleId: editingSaleId } : {} });
@@ -1172,9 +1196,12 @@ export default function SalesPage() {
 
   /* ---- validation ---- */
 
-  const needsBatch = (productId: string) => Boolean(products.find((p) => p.id === productId)?.trackBatches);
+  const needsBatch = (productId: string) => Boolean(settings.enableBatchTracking && products.find((p) => p.id === productId)?.trackBatches);
+  const needsSerials = (productId: string) => Boolean(settings.enableSerialTracking && products.find((p) => p.id === productId)?.trackSerials);
+  const showBatchColumn = form.items.some((li) => needsBatch(li.productId));
   const validItems = form.items.filter((li) => li.productId && (!needsBatch(li.productId) || li.batchId) && n(li.qty) > 0);
   const missingBatch = form.items.some((li) => li.productId && needsBatch(li.productId) && n(li.qty) > 0 && !li.batchId);
+  const missingSerials = form.items.some((li) => li.productId && needsSerials(li.productId) && n(li.qty) > 0 && li.serials.length !== n(li.qty));
   const hasExceededBatchStock = form.items.some(
     (li) =>
       li.productId &&
@@ -1228,13 +1255,14 @@ export default function SalesPage() {
         quantity: n(li.qty),
         salePrice: n(li.price),
         vatApplicable: li.vatApplicable,
+        serials: needsSerials(li.productId) ? li.serials : [],
       })),
     };
   }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (validItems.length === 0 || missingBatch || hasExceededBatchStock) return;
+    if (validItems.length === 0 || missingBatch || missingSerials || hasExceededBatchStock) return;
 
     setSaving(true);
     setSaveError(null);
@@ -1946,7 +1974,12 @@ export default function SalesPage() {
                         return (
                           <tr key={li.id || idx} className="hover:bg-slate-50/50">
                             <td className="py-2.5 px-3 text-slate-400">{idx + 1}</td>
-                            <td className="py-2.5 px-3 font-medium text-slate-800">{product?.name || li.productName || "—"}</td>
+                            <td className="py-2.5 px-3 font-medium text-slate-800">
+                              <div>{product?.name || li.productName || "—"}</div>
+                              {li.serials && li.serials.length > 0 && (
+                                <div className="mt-1 text-[11px] font-mono text-slate-500">SN: {li.serials.join(", ")}</div>
+                              )}
+                            </td>
                             <td className="py-2.5 px-3">
                               {li.batch?.batchNumber ? (
                                 <span className="inline-flex items-center gap-1 rounded bg-[#044d73]/10 px-2 py-0.5 text-[11px] font-semibold text-[#044d73] border border-[#044d73]/20">
@@ -2284,7 +2317,7 @@ export default function SalesPage() {
                           <tr className="bg-slate-50/90 text-left text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
                             <th className="py-3 px-3 w-10 text-center">#</th>
                             <th className="py-3 px-3 min-w-[220px]">Item</th>
-                            <th className="py-3 px-3 min-w-[220px]">Batch</th>
+                            {showBatchColumn && <th className="py-3 px-3 min-w-[220px]">Batch</th>}
                             <th className="py-3 px-2.5 min-w-[110px] w-[120px]">Qty</th>
                             <th className="py-3 px-2 w-[70px] text-center">Unit</th>
                             <th className="py-3 px-2.5 min-w-[110px] w-[120px]">Sale Rate</th>
@@ -2296,6 +2329,7 @@ export default function SalesPage() {
                         <tbody className="block divide-y divide-slate-100 lg:table-row-group">
                           {form.items.map((line, idx) => {
                             const lineNeedsBatch = needsBatch(line.productId);
+                            const lineNeedsSerials = needsSerials(line.productId);
                             const exceedsStock =
                               !!line.productId &&
                               (lineNeedsBatch ? !!line.batchId : !settings.allowNegativeStock) &&
@@ -2303,7 +2337,8 @@ export default function SalesPage() {
                               (line.batchStock <= 0 || n(line.qty) > line.batchStock);
 
                             return (
-                              <tr key={line.id} className={`grid grid-cols-2 gap-x-2.5 gap-y-2 p-2.5 transition-colors sm:grid-cols-4 lg:table-row lg:p-0 ${exceedsStock ? "bg-red-50/40" : "hover:bg-slate-50/50"}`}>
+                              <Fragment key={line.id}>
+                              <tr className={`grid grid-cols-2 gap-x-2.5 gap-y-2 p-2.5 transition-colors sm:grid-cols-4 lg:table-row lg:p-0 ${exceedsStock ? "bg-red-50/40" : "hover:bg-slate-50/50"}`}>
                                 <td className="order-1 self-center text-left sm:col-span-2 font-medium text-slate-400 lg:order-0 lg:py-3 lg:px-3 lg:text-center">{idx + 1}</td>
                                 <td className="order-3 col-span-2 lg:order-0 lg:col-span-1 lg:py-3 lg:px-3">
                                   <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">Item</span>
@@ -2314,6 +2349,7 @@ export default function SalesPage() {
                                     onSelect={(p) => handleSelectItem(line.id, p)}
                                   />
                                 </td>
+                                {showBatchColumn && (
                                 <td className="order-4 col-span-2 lg:order-0 lg:col-span-1 lg:py-3 lg:px-3">
                                   <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">Batch</span>
                                   {!line.productId ? (
@@ -2330,6 +2366,7 @@ export default function SalesPage() {
                                     />
                                   )}
                                 </td>
+                                )}
                                 <td className="order-5 lg:order-0 lg:py-3 lg:px-2.5 min-w-[110px]">
                                   <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">Qty</span>
                                   <input
@@ -2389,6 +2426,49 @@ export default function SalesPage() {
                                   </button>
                                 </td>
                               </tr>
+                              {lineNeedsSerials && (
+                                <tr className="block bg-slate-50/60 border-b border-slate-100 lg:table-row">
+                                  <td colSpan={8} className="block px-3 pb-3 pt-1 lg:table-cell lg:pl-12 lg:pr-6">
+                                    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 space-y-1.5">
+                                      <div className="text-[11px] font-semibold text-slate-700">
+                                        Pick Serial / IMEI ({line.serials.length} / {n(line.qty)})
+                                      </div>
+                                      {line.loadingSerials ? (
+                                        <span className="text-xs text-slate-400">Loading available serials…</span>
+                                      ) : line.availableSerials.length === 0 ? (
+                                        <span className="text-xs text-amber-600">No in-stock serial numbers found for this item.</span>
+                                      ) : (
+                                        <div className="flex flex-wrap gap-1.5">
+                                          {line.availableSerials.map((sn) => {
+                                            const picked = line.serials.includes(sn);
+                                            return (
+                                              <button
+                                                key={sn}
+                                                type="button"
+                                                onClick={() =>
+                                                  updateLine(line.id, {
+                                                    serials: picked
+                                                      ? line.serials.filter((x) => x !== sn)
+                                                      : [...line.serials, sn],
+                                                  })
+                                                }
+                                                className={`rounded-md border px-2 py-1 font-mono text-[11px] transition-colors ${
+                                                  picked
+                                                    ? "border-[#044d73] bg-[#044d73] text-white font-semibold"
+                                                    : "border-slate-200 bg-slate-50 text-slate-700 hover:border-[#044d73]"
+                                                }`}
+                                              >
+                                                {sn}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              )}
+                              </Fragment>
                             );
                           })}
                         </tbody>
@@ -2554,7 +2634,7 @@ export default function SalesPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || validItems.length === 0 || missingBatch || hasExceededBatchStock}
+                  disabled={saving || validItems.length === 0 || missingBatch || missingSerials || hasExceededBatchStock}
                   className="flex-1 rounded-lg bg-[#044d73] hover:bg-[#033f60] py-2.5 text-sm font-medium text-white shadow-sm transition-colors disabled:opacity-40"
                 >
                   {saving ? "Saving..." : editingSaleId ? "Save Changes" : "Save Sale Voucher"}

@@ -32,6 +32,7 @@ interface OrgDetails {
     currencySymbol: string;
     enableBatchTracking: boolean;
     enableExpiryTracking: boolean;
+    enableSerialTracking: boolean;
 }
 
 interface LocationRow {
@@ -212,6 +213,7 @@ export default function SettingsPage() {
                     currencySymbol: orgForm.currencySymbol || "Rs.",
                     enableBatchTracking: orgForm.enableBatchTracking || orgForm.enableExpiryTracking,
                     enableExpiryTracking: orgForm.enableExpiryTracking,
+                    enableSerialTracking: orgForm.enableSerialTracking,
                 },
             };
             // Logo is only sent when a new file was actually chosen this session —
@@ -510,6 +512,15 @@ export default function SettingsPage() {
                                     className="h-4 w-4 rounded border-slate-300 accent-[#044d73]"
                                 />
                                 Enable expiry date tracking
+                            </label>
+                            <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={orgForm.enableSerialTracking}
+                                    onChange={(e) => setOrgForm({ ...orgForm, enableSerialTracking: e.target.checked })}
+                                    className="h-4 w-4 rounded border-slate-300 accent-[#044d73]"
+                                />
+                                Enable serial / IMEI tracking
                             </label>
                         </div>
                     </div>
@@ -892,7 +903,7 @@ export default function SettingsPage() {
     );
 }
 
-function toOrgForm(data: { organization: { name: string; logoUrl: string | null; taxId: string | null; address: string | null; phone: string | null; email: string | null }; settings: { taxRegistered: boolean; currencySymbol: string; enableBatchTracking?: boolean; enableExpiryTracking?: boolean } }): OrgDetails {
+function toOrgForm(data: { organization: { name: string; logoUrl: string | null; taxId: string | null; address: string | null; phone: string | null; email: string | null }; settings: { taxRegistered: boolean; currencySymbol: string; enableBatchTracking?: boolean; enableExpiryTracking?: boolean; enableSerialTracking?: boolean } }): OrgDetails {
     const o = data.organization;
     return {
         businessName: o.name,
@@ -905,5 +916,6 @@ function toOrgForm(data: { organization: { name: string; logoUrl: string | null;
         currencySymbol: data.settings.currencySymbol,
         enableBatchTracking: Boolean(data.settings.enableBatchTracking),
         enableExpiryTracking: Boolean(data.settings.enableExpiryTracking),
+        enableSerialTracking: Boolean(data.settings.enableSerialTracking),
     };
 }

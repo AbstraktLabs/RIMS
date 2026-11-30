@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { KeyRound, Save } from "lucide-react";
-import { Field, FormGrid, Input } from "@/components/ui/form";
+import { Field, FormGrid, Input, PasswordInput } from "@/components/ui/form";
 import { Alert, Button, Card, CardHeader, ErrorState, LoadingBlock, PageHeader } from "@/components/ui/primitives";
 import { useToast } from "@/components/ui/toast";
 import { patch, post } from "@/lib/client/api";
@@ -88,13 +88,13 @@ function Password() {
       >
         <FormGrid cols={1}>
           <Field label="Current password" required error={fieldErrors.currentPassword}>
-            <Input type="password" required autoComplete="current-password" value={f.currentPassword} onChange={(e) => setF({ ...f, currentPassword: e.target.value })} />
+            <PasswordInput required autoComplete="current-password" value={f.currentPassword} onChange={(e) => setF({ ...f, currentPassword: e.target.value })} />
           </Field>
           <Field label="New password" required error={fieldErrors.newPassword} hint="8+ characters with letters and numbers">
-            <Input type="password" required autoComplete="new-password" value={f.newPassword} onChange={(e) => setF({ ...f, newPassword: e.target.value })} />
+            <PasswordInput required autoComplete="new-password" value={f.newPassword} onChange={(e) => setF({ ...f, newPassword: e.target.value })} />
           </Field>
           <Field label="Confirm new password" required error={mismatch ? "Doesn't match the new password" : undefined}>
-            <Input type="password" required autoComplete="new-password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} />
+            <PasswordInput required autoComplete="new-password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} />
           </Field>
         </FormGrid>
         {error && <div className="mt-4"><Alert>{error}</Alert></div>}

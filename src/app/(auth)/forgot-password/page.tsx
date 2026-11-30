@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { AuthCard, PrimarySubmit } from "@/components/auth-card";
-import { Field, Input } from "@/components/ui/form";
+import { Field, Input, PasswordInput } from "@/components/ui/form";
 import { Alert } from "@/components/ui/primitives";
 import { errorMessage, post } from "@/lib/client/api";
 
@@ -67,7 +67,7 @@ export default function ForgotPasswordPage() {
             <Input inputMode="numeric" pattern="\d{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
           </Field>
           <Field label="New password" hint="8+ characters with letters and numbers">
-            <Input type="password" required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PasswordInput required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
           <PrimarySubmit loading={loading}>Set new password</PrimarySubmit>
         </form>

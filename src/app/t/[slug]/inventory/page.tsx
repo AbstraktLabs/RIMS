@@ -90,6 +90,7 @@ interface ItemForm {
   minStockLevel: Num;
   trackBatches: boolean;
   trackExpiry: boolean;
+  trackSerials: boolean;
   // single item (no sizes / colours)
   salePrice: Num;
   mrp: Num;
@@ -118,6 +119,7 @@ export interface Item {
   totalBatches: number;
   trackBatches: boolean;
   trackExpiry: boolean;
+  trackSerials: boolean;
   hasVariants: boolean;
   variantOptions: { name: string; values: string[] }[];
   taxRateId: string | null;
@@ -157,6 +159,7 @@ interface ApiItem {
   totalBatches: number;
   trackBatches: boolean;
   trackExpiry: boolean;
+  trackSerials: boolean;
   hasVariants: boolean;
   variantOptions: { name: string; values: string[] }[];
   taxRateId: string | null;
@@ -185,6 +188,7 @@ const EMPTY_FORM: ItemForm = {
   minStockLevel: "",
   trackBatches: false,
   trackExpiry: false,
+  trackSerials: false,
   salePrice: "",
   mrp: "",
   barcode: "",
@@ -217,6 +221,7 @@ function toItem(p: ApiItem): Item {
     totalBatches: p.totalBatches,
     trackBatches: p.trackBatches ?? false,
     trackExpiry: p.trackExpiry,
+    trackSerials: p.trackSerials ?? false,
     hasVariants: p.hasVariants,
     variantOptions: p.variantOptions ?? [],
     taxRateId: p.taxRateId,
@@ -833,7 +838,12 @@ export default function InventoryPage() {
 
   function openAdd() {
     setEditingItem(null);
-    setForm(EMPTY_FORM);
+    setForm({
+      ...EMPTY_FORM,
+      trackBatches: Boolean(settings.enableBatchTracking || settings.enableExpiryTracking),
+      trackExpiry: Boolean(settings.enableExpiryTracking),
+      trackSerials: Boolean(settings.enableSerialTracking),
+    });
     setSaveError(null);
     setIsModalOpen(true);
   }
@@ -854,6 +864,7 @@ export default function InventoryPage() {
       minStockLevel: item.minStockLevel,
       trackBatches: item.trackBatches,
       trackExpiry: item.trackExpiry,
+      trackSerials: item.trackSerials,
       salePrice: single?.sellingPrice ?? "",
       mrp: single?.mrp ?? "",
       barcode: single?.barcode ?? "",
@@ -964,6 +975,7 @@ export default function InventoryPage() {
       description: form.description.trim() || null,
       trackBatches: form.trackBatches || form.trackExpiry,
       trackExpiry: form.trackExpiry,
+      trackSerials: form.trackSerials,
       variantOptions: options,
       variants,
     };
@@ -1887,6 +1899,19 @@ export default function InventoryPage() {
                       This item has an expiry date
                     </label>
                   </Field>
+                  {settings.enableSerialTracking && (
+                    <Field label="Serial / IMEI Tracking" hint="Require a unique serial or IMEI per unit">
+                      <label className="flex h-[46px] cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={form.trackSerials}
+                          onChange={(e) => setField("trackSerials", e.target.checked)}
+                          className="h-4 w-4 accent-[#044d73]"
+                        />
+                        Track serial / IMEI numbers
+                      </label>
+                    </Field>
+                  )}
 
                   {/* Sizes / colours */}
                   <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-4">

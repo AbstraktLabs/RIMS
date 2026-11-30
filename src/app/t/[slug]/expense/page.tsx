@@ -450,9 +450,9 @@ export default function ExpensesPage() {
 
         const res = await api.get("/api/expenses", { params });
         const tagged: DisplayExpense[] = res.data.expenses.map(
-          (e: ApiExpense) => ({
+          (e: ApiExpense & { source?: ExpenseSource }) => ({
             ...e,
-            source: "manual" as const,
+            source: e.source ?? (isInventoryExpense(e) ? "inventory" : "manual"),
           }),
         );
         setExpenses(tagged);
@@ -855,6 +855,7 @@ export default function ExpensesPage() {
               className="w-full sm:w-auto rounded-lg border border-slate-200 bg-white py-2 px-3 text-sm text-slate-700 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
             >
               <option value="All">All Categories</option>
+              <option value="__inventory">Inventory</option>
               {categories.map((cat) => (
                 <option key={cat.id} value={cat.id}>
                   {cat.name}
@@ -985,15 +986,17 @@ export default function ExpensesPage() {
                           >
                             {canManage && (<button
                               onClick={() => handleOpenEdit(expense)}
-                              className="rounded-md p-1.5 text-slate-400 hover:bg-[#044d73]/10 hover:text-[#044d73] transition-colors"
-                              title="Edit Expense"
+                              disabled={isInventoryExpense(expense)}
+                              className={`rounded-md p-1.5 transition-colors ${isInventoryExpense(expense) ? "text-slate-300 cursor-not-allowed" : "text-slate-400 hover:bg-[#044d73]/10 hover:text-[#044d73]"}`}
+                              title={isInventoryExpense(expense) ? "Managed on Purchase page" : "Edit Expense"}
                             >
                               <Pencil className="h-4 w-4" />
                             </button>)}
                             {canManage && (<button
                               onClick={() => setDeleteTarget(expense)}
-                              className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors"
-                              title="Remove Expense"
+                              disabled={isInventoryExpense(expense)}
+                              className={`rounded-md p-1.5 transition-colors ${isInventoryExpense(expense) ? "text-slate-300 cursor-not-allowed" : "text-slate-400 hover:bg-red-50 hover:text-red-600"}`}
+                              title={isInventoryExpense(expense) ? "Managed on Purchase page" : "Remove Expense"}
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>)}

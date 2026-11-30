@@ -97,6 +97,7 @@ interface Product {
   stockQuantity: number;
   trackBatches?: boolean;
   trackExpiry?: boolean;
+  trackSerials?: boolean;
   salePrice?: number;
   mrp?: number | null;
 }
@@ -135,6 +136,7 @@ interface LineItemForm {
   price: Num;
   vatApplicable: boolean;
   batch: BatchDetails | null;
+  serialText: string;
 }
 
 export type AdjustmentCategory =
@@ -193,6 +195,7 @@ interface PurchaseRecord {
     unit?: string;
     hsCode?: string | null;
     sku?: string;
+    serials?: string[];
     batchNumber: string;
     manufacturingDate: string | null;
     expiryDate: string;
@@ -237,6 +240,7 @@ function emptyLine(): LineItemForm {
     qty: "",
     price: "",
     batch: null,
+    serialText: "",
   };
 }
 
@@ -1200,6 +1204,7 @@ export default function PurchasePage() {
           vatApplicable: it.vatApplicable,
           qty: it.quantity,
           price: Number(it.purchaseRate),
+          serialText: (it.serials ?? []).join(", "),
           batch: {
             batchNo: it.batchNumber,
             qty: it.quantity,
@@ -1315,12 +1320,18 @@ export default function PurchasePage() {
     });
   }
 
+  const parseSerials = (t: string) => [...new Set(t.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean))];
   const validItems = form.items.filter(li => li.itemId && n(li.qty) > 0);
-  const needsBatch = (itemId: string) => Boolean(products.find(p => p.id === itemId)?.trackBatches);
-  const needsExpiry = (itemId: string) => Boolean(products.find(p => p.id === itemId)?.trackExpiry);
+  const needsBatch = (itemId: string) => Boolean(settings.enableBatchTracking && products.find(p => p.id === itemId)?.trackBatches);
+  const needsExpiry = (itemId: string) => Boolean(settings.enableExpiryTracking && products.find(p => p.id === itemId)?.trackExpiry);
+  const showBatchColumn = form.items.some((li) => needsBatch(li.itemId) || needsExpiry(li.itemId));
+  const needsSerials = (itemId: string) => Boolean(settings.enableSerialTracking && products.find(p => p.id === itemId)?.trackSerials);
   const missingBatch = form.items.some(li => li.itemId && n(li.qty) > 0 && needsBatch(li.itemId) && !li.batch?.batchNo.trim());
   const missingExpiry = form.items.some(
     li => li.itemId && n(li.qty) > 0 && needsExpiry(li.itemId) && (!li.batch?.expDate || !li.batch.expDate.trim())
+  );
+  const missingSerials = form.items.some(
+    li => li.itemId && n(li.qty) > 0 && needsSerials(li.itemId) && parseSerials(li.serialText).length !== n(li.qty)
   );
 
   const subtotal = subtotalOf(form.items);
@@ -1333,7 +1344,7 @@ export default function PurchasePage() {
     subtotal -
     adjustments.discountTotal +
     adjustments.freightTotal +
-    vatEstimate -
+    (form.purcType === "VAT_ITEM_WISE" ? vatEstimate : 0) -
     adjustments.vatRefundTotal -
     adjustments.roundOffMinusTotal +
     adjustments.roundOffPlusTotal;
@@ -1369,6 +1380,7 @@ export default function PurchasePage() {
         productId: li.itemId,
         purchaseRate: n(li.price),
         vatApplicable: li.vatApplicable,
+        serials: needsSerials(li.itemId) ? parseSerials(li.serialText) : [],
         batch: {
           batchNumber: li.batch?.batchNo.trim() ?? "",
           quantity: n(li.qty),
@@ -1384,7 +1396,7 @@ export default function PurchasePage() {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.partyId || validItems.length === 0 || missingBatch || missingExpiry) return;
+    if (!form.partyId || validItems.length === 0 || missingBatch || missingExpiry || missingSerials) return;
 
     setSaving(true);
     setSaveError(null);
@@ -2140,7 +2152,12 @@ export default function PurchasePage() {
                         return (
                           <tr key={li.id || idx} className="hover:bg-slate-50/50">
                             <td className="py-2.5 px-3 text-slate-400">{idx + 1}</td>
-                            <td className="py-2.5 px-3 font-medium text-slate-800">{product?.name || li.productName || "—"}</td>
+                            <td className="py-2.5 px-3 font-medium text-slate-800">
+                              <div>{product?.name || li.productName || "—"}</div>
+                              {li.serials && li.serials.length > 0 && (
+                                <div className="mt-1 text-[11px] font-mono text-slate-500">SN: {li.serials.join(", ")}</div>
+                              )}
+                            </td>
                             <td className="py-2.5 px-3">
                               {li.batchNumber ? (
                                 <span className="inline-flex items-center gap-1 rounded bg-[#044d73]/10 px-2 py-0.5 text-[11px] font-semibold text-[#044d73] border border-[#044d73]/20">
@@ -2259,7 +2276,11 @@ export default function PurchasePage() {
                   <h3 className="text-lg sm:text-xl font-semibold">
                     {editingPurchaseId ? "Edit Purchase" : "New Purchase"}
                   </h3>
-                  <p className="text-xs text-white/70 line-clamp-1">Enter items on the line and set batch details directly</p>
+                  <p className="text-xs text-white/70 line-clamp-1">
+                    {settings.enableBatchTracking || settings.enableExpiryTracking
+                      ? "Enter items on the line and set batch details directly"
+                      : "Enter items, quantities, and purchase rates"}
+                  </p>
                 </div>
               </div>
               <button type="button" onClick={closeModal} className="shrink-0 rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white">
@@ -2549,7 +2570,7 @@ export default function PurchasePage() {
                   </div>
                 </Section>
 
-                <Section title="Items & Batch Details" icon={<PackagePlus className="w-3.5 h-3.5" />}>
+                <Section title={showBatchColumn ? "Items & Batch Details" : "Items"} icon={<PackagePlus className="w-3.5 h-3.5" />}>
                   <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
                     <div className="overflow-x-auto">
                       <table className="block w-full text-xs lg:table">
@@ -2562,7 +2583,7 @@ export default function PurchasePage() {
                             <th className="py-3 px-2.5 min-w-[110px] w-[120px]">Pur. Rate</th>
                             <th className="py-3 px-2 w-[85px] text-center">VAT</th>
                             <th className="py-3 px-3 w-[110px] text-right">Amount</th>
-                            <th className="py-3 px-3 min-w-[220px]">Batch Details</th>
+                            {showBatchColumn && <th className="py-3 px-3 min-w-[220px]">Batch Details</th>}
                             <th className="py-3 px-2 w-[50px] text-center"></th>
                           </tr>
                         </thead>
@@ -2571,6 +2592,8 @@ export default function PurchasePage() {
                             const isExpanded = expandedLineIds.includes(line.id);
                             const lineNeedsBatch = needsBatch(line.itemId);
                             const lineNeedsExpiry = needsExpiry(line.itemId);
+                            const lineNeedsSerials = needsSerials(line.itemId);
+                            const lineSerials = lineNeedsSerials ? parseSerials(line.serialText) : [];
                             const hasValidBatch = !!line.batch && (!lineNeedsBatch || line.batch.batchNo.trim() !== "") && (!lineNeedsExpiry || line.batch.expDate.trim() !== "");
                             const isMissingBatch = !!line.itemId && n(line.qty) > 0 && (lineNeedsBatch || lineNeedsExpiry) && !hasValidBatch;
 
@@ -2645,6 +2668,7 @@ export default function PurchasePage() {
                                     <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">Amount</span>
                                     <div className="flex h-9 items-center justify-start lg:justify-end">{rs(lineAmount(line))}</div>
                                   </td>
+                                  {showBatchColumn && (
                                   <td className="order-9 col-span-2 sm:col-span-3 lg:order-0 lg:col-span-1 lg:py-3 lg:px-3">
                                     <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">Batch Details</span>
                                     {!line.itemId ? (
@@ -2676,6 +2700,7 @@ export default function PurchasePage() {
                                       </button>
                                     )}
                                   </td>
+                                  )}
                                   <td className="order-2 self-center text-right sm:col-span-2 lg:order-0 lg:py-3 lg:px-2 lg:text-center">
                                     <button
                                       type="button"
@@ -2688,6 +2713,25 @@ export default function PurchasePage() {
                                     </button>
                                   </td>
                                 </tr>
+
+                                {lineNeedsSerials && (
+                                  <tr className="block bg-slate-50/60 border-b border-slate-100 lg:table-row">
+                                    <td colSpan={8} className="block px-3 pb-3 pt-1 lg:table-cell lg:pl-12 lg:pr-6">
+                                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                                        <span className="text-[11px] font-semibold text-slate-700 shrink-0">
+                                          Serial / IMEI ({lineSerials.length} / {n(line.qty)}):
+                                        </span>
+                                        <input
+                                          type="text"
+                                          value={line.serialText}
+                                          onChange={(e) => updateLine(line.id, { serialText: e.target.value })}
+                                          placeholder="Comma or newline separated serial / IMEI numbers"
+                                          className="flex-1 min-w-0 bg-transparent text-xs font-mono text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                                        />
+                                      </div>
+                                    </td>
+                                  </tr>
+                                )}
 
                                 {isExpanded && (lineNeedsBatch || lineNeedsExpiry) && (
                                   <tr className="block bg-slate-50/80 border-b border-slate-200 animate-in fade-in duration-150 lg:table-row">
@@ -2796,10 +2840,16 @@ export default function PurchasePage() {
                     </div>
                   </div>
 
-                  {(missingBatch || missingExpiry) && (
+                  {(missingBatch || missingExpiry || missingSerials) && (
                     <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 p-2.5 px-3 text-xs text-amber-700">
                       <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
-                      <span>{missingBatch ? "Batch number is required for batch-tracked items." : "Expiry Date is required for items that expire."}</span>
+                      <span>
+                        {missingBatch
+                          ? "Batch number is required for batch-tracked items."
+                          : missingExpiry
+                            ? "Expiry Date is required for items that expire."
+                            : "Enter one unique serial / IMEI number per unit for serial-tracked items."}
+                      </span>
                     </div>
                   )}
                 </Section>
@@ -2937,7 +2987,7 @@ export default function PurchasePage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || !form.partyId || validItems.length === 0 || missingBatch || missingExpiry}
+                  disabled={saving || !form.partyId || validItems.length === 0 || missingBatch || missingExpiry || missingSerials}
                   className="flex-1 rounded-lg bg-[#044d73] hover:bg-[#033f60] py-2.5 text-sm font-medium text-white shadow-sm transition-colors disabled:opacity-40"
                 >
                   {saving ? "Saving..." : editingPurchaseId ? "Save Changes" : "Save Purchase"}

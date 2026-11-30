@@ -1,9 +1,11 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { financeCategories } from "@/db/schema";
+import { financeCategories, productVariants, products, purchaseItems, purchases } from "@/db/schema";
 import type { AuthContext } from "@/lib/api/handler";
+import { num } from "@/lib/num";
 import { isoDate, money, nullableText, uuid } from "@/lib/validation/common";
+import { resolveLocationId } from "../_shared/tenant";
 import {
   createFinanceCategory,
   createFinanceEntry,
@@ -25,7 +27,7 @@ export const expenseSchema = z.object({
 export const expenseQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(200).default(8),
-  categoryId: uuid.optional(),
+  categoryId: z.union([uuid, z.literal("__inventory")]).optional(),
   startDate: isoDate.optional(),
   endDate: isoDate.optional(),
 });
@@ -78,18 +80,91 @@ export async function createExpenseCategory(auth: AuthContext, name: string) {
 
 export const deleteExpenseCategory = deleteFinanceCategory;
 
+async function listInventorySpend(auth: AuthContext, q: z.infer<typeof expenseQuery>) {
+  const locationId = await resolveLocationId(db, auth);
+  const rows = await db
+    .select({
+      id: purchases.id,
+      number: purchases.number,
+      supplierInvoiceNumber: purchases.supplierInvoiceNumber,
+      purchaseDate: purchases.purchaseDate,
+      grandTotal: purchases.grandTotal,
+      note: purchases.note,
+    })
+    .from(purchases)
+    .where(
+      and(
+        eq(purchases.organizationId, auth.organizationId),
+        eq(purchases.locationId, locationId),
+        eq(purchases.status, "POSTED"),
+        q.startDate ? gte(purchases.purchaseDate, q.startDate) : undefined,
+        q.endDate ? lte(purchases.purchaseDate, q.endDate) : undefined,
+      ),
+    )
+    .orderBy(desc(purchases.purchaseDate), desc(purchases.createdAt));
+
+  if (!rows.length) return [];
+  const itemRows = await db
+    .select({ purchaseId: purchaseItems.purchaseId, name: products.name })
+    .from(purchaseItems)
+    .innerJoin(productVariants, eq(productVariants.id, purchaseItems.variantId))
+    .innerJoin(products, eq(products.id, productVariants.productId))
+    .where(inArray(purchaseItems.purchaseId, rows.map((r) => r.id)))
+    .orderBy(asc(purchaseItems.position), asc(purchaseItems.id));
+
+  const namesByPurchase = new Map<string, string[]>();
+  for (const it of itemRows) {
+    const list = namesByPurchase.get(it.purchaseId) ?? [];
+    list.push(it.name);
+    namesByPurchase.set(it.purchaseId, list);
+  }
+
+  return rows.map((p) => {
+    const names = namesByPurchase.get(p.id) ?? [];
+    const shown = names.slice(0, 3).join(", ");
+    const extra = names.length > 3 ? ` +${names.length - 3} more` : "";
+    const inv = p.supplierInvoiceNumber || p.number;
+    return {
+      id: `purchase:${p.id}`,
+      categoryId: null as string | null,
+      description: `Purchase (Invoice ${inv})${shown ? ` — ${shown}${extra}` : ""}`,
+      note: p.note,
+      amount: num(p.grandTotal).toFixed(2),
+      expenseDate: p.purchaseDate,
+      category: { id: "__inventory", name: "Inventory" },
+      source: "inventory" as const,
+    };
+  });
+}
+
 export async function listExpenses(auth: AuthContext, q: z.infer<typeof expenseQuery>) {
-  const r = await listFinanceEntries(auth, {
-    kind: "EXPENSE",
-    categoryId: q.categoryId,
-    from: q.startDate,
-    to: q.endDate,
-    page: q.page,
-    limit: q.limit,
-  } as Parameters<typeof listFinanceEntries>[1]);
+  const wantManual = q.categoryId !== "__inventory";
+  const wantInventory = !q.categoryId || q.categoryId === "__inventory";
+
+  const [manualRes, invRows] = await Promise.all([
+    wantManual
+      ? listFinanceEntries(auth, {
+          kind: "EXPENSE",
+          categoryId: q.categoryId,
+          from: q.startDate,
+          to: q.endDate,
+          page: 1,
+          limit: 500,
+        } as Parameters<typeof listFinanceEntries>[1])
+      : Promise.resolve({ items: [] }),
+    wantInventory ? listInventorySpend(auth, q) : Promise.resolve([]),
+  ]);
+
+  const combined = [
+    ...manualRes.items.map((e) => ({ ...toExpense(e), source: "manual" as const })),
+    ...invRows,
+  ].sort((a, b) => b.expenseDate.localeCompare(a.expenseDate));
+
+  const total = combined.length;
+  const start = (q.page - 1) * q.limit;
   return {
-    expenses: r.items.map(toExpense),
-    pagination: { page: r.page, limit: r.limit, total: r.total, totalPages: Math.max(1, r.totalPages) },
+    expenses: combined.slice(start, start + q.limit),
+    pagination: { page: q.page, limit: q.limit, total, totalPages: Math.max(1, Math.ceil(total / q.limit)) },
   };
 }
 
