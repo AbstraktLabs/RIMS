@@ -7,6 +7,7 @@ import {
   AlertCircle, Calendar, RotateCcw, Printer, User, UserPlus, Package, Undo2,
 } from "lucide-react";
 import { api } from "@/lib/client/http";
+import { usePartySearch } from "@/lib/client/party-search";
 import { useSession } from "@/lib/client/session";
 import { AnimatedStatValue } from "@/components/pharma/animated-stat-value";
 import { DotsLoader } from "@/components/pharma/dots-loader";
@@ -584,7 +585,8 @@ function SupplierPicker({
   }, []);
 
   const activeSuppliers = suppliers.filter((s) => Boolean(s.status));
-  const filtered = query.trim()
+  const remote = usePartySearch<Supplier>(query, "SUPPLIER");
+  const local = query.trim()
     ? activeSuppliers.filter(
         (s) =>
           s.name.toLowerCase().includes(query.toLowerCase()) ||
@@ -592,6 +594,7 @@ function SupplierPicker({
           (s.panVatNumber ?? "").includes(query)
       )
     : activeSuppliers;
+  const filtered = [...local, ...remote.filter((r) => !local.some((s) => s.id === r.id))];
 
   const exactMatch = activeSuppliers.some((s) => s.name.toLowerCase() === query.trim().toLowerCase());
   const currentDisplay = open ? query : (selectedName || activeSuppliers.find(s => s.id === value)?.name || "");
@@ -2530,7 +2533,10 @@ export default function PurchasePage() {
                             value={form.partyId}
                             selectedName={form.partyName}
                             suppliers={suppliers}
-                            onSelect={(s) => setForm(p => ({ ...p, partyId: s ? s.id : "", partyName: s ? s.name : "" }))}
+                            onSelect={(s) => {
+                              if (s) setSuppliers((prev) => (prev.some((x) => x.id === s.id) ? prev : [s, ...prev]));
+                              setForm(p => ({ ...p, partyId: s ? s.id : "", partyName: s ? s.name : "" }));
+                            }}
                             onStartNewParty={handleStartNewPartyInline}
                           />
                           {form.partyId && (

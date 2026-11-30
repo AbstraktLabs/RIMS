@@ -127,6 +127,15 @@ async function lockLevel(tx: Tx, organizationId: string, variantId: string, loca
   return { id: level.id, quantity: num(level.quantity), avgCost: num(level.avgCost) };
 }
 
+/**
+ * Locks the stock rows a document will touch, always in the same (id) order, before
+ * any stock moves. Without this, two invoices with the same items in a different
+ * order can each hold one row and wait for the other (a deadlock).
+ */
+export async function lockStockLevels(tx: Tx, organizationId: string, locationId: string, variantIds: string[]) {
+  for (const id of [...new Set(variantIds)].sort()) await lockLevel(tx, organizationId, id, locationId);
+}
+
 export function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }

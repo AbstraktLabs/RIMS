@@ -7,6 +7,7 @@ import {
   AlertCircle, User, UserPlus, Printer, Package, Undo2,
 } from "lucide-react";
 import { api } from "@/lib/client/http";
+import { usePartySearch } from "@/lib/client/party-search";
 import { useSession } from "@/lib/client/session";
 import { AnimatedStatValue } from "@/components/pharma/animated-stat-value";
 import { TaxInvoiceModal, TaxInvoiceData, InvoiceItem } from "@/components/pharma/TaxInvoiceModal";
@@ -428,7 +429,8 @@ function CustomerCombobox({
 
   const activeCustomers = customers.filter((c) => Boolean(c.status));
 
-  const filtered = query.trim()
+  const remote = usePartySearch<Customer>(query, "CUSTOMER");
+  const local = query.trim()
     ? activeCustomers.filter(
         (c) =>
           c.name.toLowerCase().includes(query.toLowerCase()) ||
@@ -437,6 +439,7 @@ function CustomerCombobox({
           (c.contactPerson ?? "").toLowerCase().includes(query.toLowerCase())
       )
     : activeCustomers;
+  const filtered = [...local, ...remote.filter((r) => !local.some((c) => c.id === r.id))];
 
   const exactMatch = activeCustomers.some((c) => c.name.toLowerCase() === query.trim().toLowerCase());
 
@@ -2281,7 +2284,10 @@ export default function SalesPage() {
                             customers={customers}
                             selectedId={form.partyId}
                             selectedName={form.partyName}
-                            onSelectCustomer={(cust) => setForm((p) => ({ ...p, partyId: cust ? cust.id : "", partyName: cust ? cust.name : "" }))}
+                            onSelectCustomer={(cust) => {
+                              if (cust) setCustomers((prev) => (prev.some((x) => x.id === cust.id) ? prev : [cust, ...prev]));
+                              setForm((p) => ({ ...p, partyId: cust ? cust.id : "", partyName: cust ? cust.name : "" }));
+                            }}
                             onStartNewCustomer={handleStartNewCustomerInline}
                           />
                           {form.partyId && (
