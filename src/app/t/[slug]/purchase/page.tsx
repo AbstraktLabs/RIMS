@@ -254,7 +254,7 @@ function emptyForm(): PurchaseForm {
     date: todayISO(),
     supplierInvoiceNumber: "",
     paymentType: "CASH",
-    paymentStatus: "PAID",
+    paymentStatus: "UNPAID",
     purcType: "VAT_EXEMPT",
     vatRate: 13,
     partyId: "",
@@ -1091,9 +1091,10 @@ export default function PurchasePage() {
   const stats = useMemo(() => ({
     total: purchases.length,
     amount: purchases.reduce((s, p) => s + Number(p.grandTotal || 0), 0),
+    paid: purchases.reduce((s, p) => s + Math.min(getPurchasePaymentInfo(p).paid, Number(p.grandTotal || 0)), 0),
     cash: purchases.filter(p => p.paymentType === "CASH").length,
     credit: purchases.filter(p => p.paymentType === "CREDIT").length,
-  }), [purchases]);
+  }), [purchases]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---- purchase modal ---- */
 
@@ -1562,10 +1563,10 @@ export default function PurchasePage() {
       <div className="grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4">
         {([
           { label: "Total Purchases", value: stats.total, format: undefined, border: "border-l-slate-400", iconBg: "bg-slate-50 text-slate-600", icon: <Receipt className="h-5 w-5 sm:h-6 sm:w-6" /> },
-          { label: "Total Spend", value: stats.amount, format: rs, hint: "Counted in profit only once sold", border: "border-l-[#044d73]", iconBg: "bg-[#044d73]/10 text-[#044d73]", icon: <Wallet className="h-5 w-5 sm:h-6 sm:w-6" /> },
+          { label: "Total Spend", value: stats.amount, format: rs, hint: "Counted in profit only once sold", split: { paid: stats.paid, due: Math.max(0, stats.amount - stats.paid) }, border: "border-l-[#044d73]", iconBg: "bg-[#044d73]/10 text-[#044d73]", icon: <Wallet className="h-5 w-5 sm:h-6 sm:w-6" /> },
           { label: "Cash Purchases", value: stats.cash, format: undefined, border: "border-l-emerald-500", iconBg: "bg-emerald-50 text-emerald-600", icon: <Banknote className="h-5 w-5 sm:h-6 sm:w-6" /> },
           { label: "Credit Purchases", value: stats.credit, format: undefined, border: "border-l-amber-500", iconBg: "bg-amber-50 text-amber-600", icon: <CreditCard className="h-5 w-5 sm:h-6 sm:w-6" /> },
-        ] as { label: string; value: number; format?: (n: number) => string; hint?: string; border: string; iconBg: string; icon: React.ReactNode }[]).map(s => (
+        ] as { label: string; value: number; format?: (n: number) => string; hint?: string; split?: { paid: number; due: number }; border: string; iconBg: string; icon: React.ReactNode }[]).map(s => (
           <div key={s.label} className={`rounded-xl border-l-4 ${s.border} border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3`}>
             <div className="min-w-0 flex-1">
               <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">{s.label}</p>
@@ -1573,6 +1574,13 @@ export default function PurchasePage() {
                 <AnimatedStatValue value={s.value} format={s.format} />
               </p>
               {s.hint && <p className="text-[11px] text-slate-400 mt-1">{s.hint}</p>}
+              {s.split && (
+                <p className="truncate text-[11px] mt-0.5" title={`Paid ${rs(s.split.paid)} · Due ${rs(s.split.due)}`}>
+                  <span className="font-semibold text-emerald-600">Paid {rs(s.split.paid)}</span>
+                  <span className="text-slate-300"> · </span>
+                  <span className="font-semibold text-amber-600">Due {rs(s.split.due)}</span>
+                </p>
+              )}
             </div>
             <div className={`flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl ${s.iconBg}`}>
               {s.icon}

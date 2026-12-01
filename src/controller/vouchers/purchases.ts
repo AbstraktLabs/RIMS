@@ -88,13 +88,9 @@ function toPurchaseInput(v: PurchaseVoucherInput, carried: CarriedPayment[] | nu
     items.map((l) => ({ quantity: l.quantity, unitPrice: l.unitCost, discount: 0, taxRate: l.taxRate })),
     doc,
   );
-  // cash / bank / cheque / mobile = paid in full; credit = unpaid (earlier part-payments are kept on edit)
-  const pays: CarriedPayment[] =
-    v.paymentType === "CREDIT"
-      ? capPayments(carried ?? [], grandTotal)
-      : grandTotal > 0
-        ? [{ amount: grandTotal, method: toMethod(v.paymentType), paymentDate: v.purchaseDate, referenceNumber: null, notes: null }]
-        : [];
+  // a new bill starts unpaid whatever the payment type; payments are recorded afterwards
+  // (the payment pop-up or the status dropdown), and are kept when the bill is edited
+  const pays: CarriedPayment[] = capPayments(carried ?? [], grandTotal);
   return {
     partyId: v.partyId,
     supplierInvoiceNumber: v.supplierInvoiceNumber ?? null,
@@ -258,10 +254,8 @@ export async function updatePurchaseVoucher(auth: AuthContext, id: string, v: Pu
     .from(purchases)
     .where(and(eq(purchases.id, id), eq(purchases.organizationId, auth.organizationId)));
   if (!old) throw notFound("Purchase");
-  // a credit bill keeps the part-payments already made against it
-  const carried =
-    old.paymentType === "CREDIT"
-      ? (
+  // the payments already made against the bill are kept
+  const carried = (
           await db
             .select()
             .from(payments)
@@ -273,8 +267,7 @@ export async function updatePurchaseVoucher(auth: AuthContext, id: string, v: Pu
           paymentDate: x.paymentDate,
           referenceNumber: x.referenceNumber,
           notes: x.notes,
-        }))
-      : null;
+        }));
   await updatePurchase(auth, id, toPurchaseInput(v, carried));
   return getPurchaseVoucher(auth, id);
 }

@@ -64,6 +64,7 @@ suite("Purchase and sales returns", async () => {
   const billAgain = await A.patch(`/api/purchase-vouchers/${cash.id}`, { partyId: sup, supplierInvoiceNumber: "S-1", purcType: "VAT_EXEMPT", paymentType: "CASH", items: [line(small, 10, 500, "B1"), line(medium, 5, 500, "B2")] });
   check("bill can be edited once its return is deleted", billAgain.status === 200, billAgain);
 
+  await A.ok("PATCH", `/api/purchase-vouchers/${cash.id}/status`, { paymentStatus: "PAID" }); // new bills start unpaid; settle it so the next balances start from zero
   console.log("\n# purchase return, credit note and settle later");
   const credit = (
     await A.ok("POST", "/api/purchase-vouchers", {

@@ -38,7 +38,9 @@ suite("Purchase and sales vouchers", async () => {
       items: [line(small, 10, 500, "B1", { salePrice: 950, mrp: 1000, note: "first lot" }), line(medium, 5, 500, "B2")],
     })
   ).purchase;
-  check("cash purchase is paid", cash.paymentStatus === "PAID" && near(cash.grandTotal, 7450), [cash.paymentStatus, cash.grandTotal]);
+  check("a new purchase starts unpaid, even as cash", cash.paymentStatus === "UNPAID" && near(cash.paidAmount, 0) && near(cash.grandTotal, 7450), [cash.paymentStatus, cash.paidAmount, cash.grandTotal]);
+  const settled = (await A.ok("PATCH", `/api/purchase-vouchers/${cash.id}/status`, { paymentStatus: "PAID" })).purchase;
+  check("it is paid only once the payment is recorded", settled.paymentStatus === "PAID" && near(settled.paidAmount, 7450), [settled.paymentStatus, settled.paidAmount]);
   check("batch, note and prices are kept", cash.items[0].batchNumber === "B1" && cash.items[0].batch.note === "first lot" && near(cash.items[0].batch.salePrice, 950) && near(cash.items[0].mrp, 1000), cash.items);
   check("stock arrives per size", (await A.ok("GET", "/api/inventory/variants")).products.find((p) => p.id === small).stockQuantity === 10);
 
@@ -107,6 +109,8 @@ suite("Purchase and sales vouchers", async () => {
   check("customer owes the invoice", near(await balanceOf(cus), 2260));
   const recv = (await A.ok("PATCH", `/api/sale-vouchers/${onCredit.id}/status`, { paymentStatus: "PARTIAL", amount: 260, method: "MOBILE_PAYMENT" })).sale;
   check("part receipt recorded", recv.paymentStatus === "PARTIAL" && recv.payments[0].method === "MOBILE_PAYMENT" && near(await balanceOf(cus), 2000));
+  const revStats = (await A.ok("GET", "/api/sale-vouchers/stats")).stats;
+  check("sales stats count only what was received", revStats.totalPaid > 0 && revStats.totalPaid < revStats.totalRevenue - 0.01, revStats);
   const st = await A.ok("GET", `/api/parties/${cus}/statement`);
   check(
     "party ledger statement shows the sale and the receipt",
