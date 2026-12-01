@@ -328,9 +328,9 @@ export default function PartiesPage() {
       )}
 
       {/* Top Status Dashboards — scoped to the selected tab */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 border-l-4 border-l-slate-400 bg-white p-4 shadow-sm flex items-center justify-between sm:p-5">
-          <div>
+      <div className="grid grid-cols-1 gap-4 @lg:grid-cols-3">
+        <div className="rounded-xl border border-slate-200 border-l-4 border-l-slate-400 bg-white p-4 shadow-sm flex items-center justify-between gap-3 sm:p-5">
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">
               Total {tabNoun}
             </p>
@@ -338,40 +338,40 @@ export default function PartiesPage() {
               <AnimatedStatValue value={stats.totalCount} />
             </p>
           </div>
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-50 text-slate-600 sm:h-12 sm:w-12">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-slate-600 sm:h-12 sm:w-12">
             <Users className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 border-l-4 border-l-emerald-500 bg-white p-4 shadow-sm flex items-center justify-between sm:p-5">
-          <div>
+        <div className="rounded-xl border border-slate-200 border-l-4 border-l-emerald-500 bg-white p-4 shadow-sm flex items-center justify-between gap-3 sm:p-5">
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Active</p>
             <p className="text-2xl font-bold text-slate-800 mt-1 sm:text-3xl">
               <AnimatedStatValue value={stats.activeCount} />
             </p>
           </div>
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 sm:h-12 sm:w-12">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 sm:h-12 sm:w-12">
             <CheckCircle className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 border-l-4 border-l-amber-500 bg-white p-4 shadow-sm flex items-center justify-between sm:p-5">
-          <div>
+        <div className="rounded-xl border border-slate-200 border-l-4 border-l-amber-500 bg-white p-4 shadow-sm flex items-center justify-between gap-3 sm:p-5">
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Inactive</p>
             <p className="text-2xl font-bold text-slate-800 mt-1 sm:text-3xl">
               <AnimatedStatValue value={stats.inactiveCount} />
             </p>
           </div>
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-600 sm:h-12 sm:w-12">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 sm:h-12 sm:w-12">
             <XCircle className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
       </div>
 
       {/* Control Actions Panel */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center w-full md:w-auto">
-          <div className="relative w-full sm:w-80">
+      <div className="flex flex-col gap-4 @4xl:flex-row @4xl:items-center @4xl:justify-between">
+        <div className="flex flex-col gap-3 @xl:flex-row @xl:items-center w-full @4xl:w-auto">
+          <div className="relative w-full @xl:min-w-0 @xl:flex-1 @4xl:w-80 @4xl:flex-none">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               value={searchInput}
@@ -384,7 +384,7 @@ export default function PartiesPage() {
           <select
             value={typeTab}
             onChange={(e) => handleTabChange(e.target.value as TypeTab)}
-            className="w-full sm:w-auto rounded-lg border border-slate-200 bg-white py-2 px-3 text-sm text-slate-700 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
+            className="w-full @xl:w-auto rounded-lg border border-slate-200 bg-white py-2 px-3 text-sm text-slate-700 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
           >
             {TYPE_TABS.map((tab) => (
               <option key={tab.value} value={tab.value}>
@@ -396,7 +396,7 @@ export default function PartiesPage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-            className="w-full sm:w-auto rounded-lg border border-slate-200 bg-white py-2 px-3 text-sm text-slate-700 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
+            className="w-full @xl:w-auto rounded-lg border border-slate-200 bg-white py-2 px-3 text-sm text-slate-700 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
           >
             <option value="All">All Status</option>
             <option value="Active">Active</option>
@@ -406,7 +406,7 @@ export default function PartiesPage() {
 
         {canManage && (<button
           onClick={handleOpenAdd}
-          className="flex items-center justify-center gap-2 rounded-lg bg-[#044d73] px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#033f60] w-full md:w-auto"
+          className="flex items-center justify-center gap-2 rounded-lg bg-[#044d73] px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[#033f60] w-full @4xl:w-auto"
         >
           <UserPlus className="h-4 w-4" />
           Add Party

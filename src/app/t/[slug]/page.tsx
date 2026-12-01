@@ -36,6 +36,7 @@ import { api } from "@/lib/client/http";
 import { useSession } from "@/lib/client/session";
 import { CriticalStockReportModal } from "@/components/pharma/CriticalStockReportModal";
 import { AnimatedStatValue } from "@/components/pharma/animated-stat-value";
+import { formatCompact } from "@/lib/client/format";
 
 type ViewMode = "monthly" | "yearly";
 
@@ -259,7 +260,7 @@ export default function DashboardPage() {
                                     value={monthFrom}
                                     max={monthTo || undefined}
                                     onChange={(e) => setMonthFrom(e.target.value)}
-                                    className="flex-1 sm:flex-none rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
+                                    className="min-w-0 flex-1 sm:flex-none rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
                                 />
                                 <span className="text-xs text-slate-400">to</span>
                                 <input
@@ -267,7 +268,7 @@ export default function DashboardPage() {
                                     value={monthTo}
                                     min={monthFrom || undefined}
                                     onChange={(e) => setMonthTo(e.target.value)}
-                                    className="flex-1 sm:flex-none rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
+                                    className="min-w-0 flex-1 sm:flex-none rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
                                 />
                             </>
                         ) : (
@@ -278,7 +279,7 @@ export default function DashboardPage() {
                                     max={2100}
                                     value={yearFrom}
                                     onChange={(e) => setYearFrom(e.target.value)}
-                                    className="flex-1 sm:flex-none w-24 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
+                                    className="min-w-0 flex-1 sm:flex-none w-24 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
                                 />
                                 <span className="text-xs text-slate-400">to</span>
                                 <input
@@ -287,7 +288,7 @@ export default function DashboardPage() {
                                     max={2100}
                                     value={yearTo}
                                     onChange={(e) => setYearTo(e.target.value)}
-                                    className="flex-1 sm:flex-none w-24 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
+                                    className="min-w-0 flex-1 sm:flex-none w-24 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
                                 />
                             </>
                         )}
@@ -309,9 +310,9 @@ export default function DashboardPage() {
             </div>
 
             {/* KPI Stat Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="rounded-xl border-l-4 border-l-[#044d73] border border-slate-200 bg-white p-5 shadow-sm flex items-center justify-between">
-                    <div>
+            <div className="grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4">
+                <div className="rounded-xl border-l-4 border-l-[#044d73] border border-slate-200 bg-white p-5 shadow-sm flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Sales</p>
                         <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={Math.round(stats?.totalSales ?? 0)} format={formatMoney} /></p>
                     </div>
@@ -320,8 +321,8 @@ export default function DashboardPage() {
                     </div>
                 </div>
 
-                <div className="rounded-xl border-l-4 border-l-emerald-500 border border-slate-200 bg-white p-5 shadow-sm flex items-center justify-between">
-                    <div>
+                <div className="rounded-xl border-l-4 border-l-emerald-500 border border-slate-200 bg-white p-5 shadow-sm flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Net Profit</p>
                         <p className="text-2xl sm:text-3xl font-bold text-emerald-600 mt-1"><AnimatedStatValue value={Math.round(stats?.netProfit ?? 0)} format={formatMoney} /></p>
                         <div className="flex items-center gap-1.5 mt-1 text-[11px] text-slate-500 font-medium">
@@ -334,8 +335,8 @@ export default function DashboardPage() {
                     </div>
                 </div>
 
-                <div className="rounded-xl border-l-4 border-l-rose-500 border border-slate-200 bg-white p-5 shadow-sm flex items-center justify-between">
-                    <div>
+                <div className="rounded-xl border-l-4 border-l-rose-500 border border-slate-200 bg-white p-5 shadow-sm flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Purchases & Outflow</p>
                         <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={Math.round(totalOutflow)} format={formatMoney} /></p>
                         <p className="text-[11px] text-slate-400 mt-1">
@@ -348,8 +349,8 @@ export default function DashboardPage() {
                 </div>
 
                 {/* Inventory Status is fixed/unfiltered — always live stock, ignores the date range */}
-                <div className="rounded-xl border-l-4 border-l-amber-500 border border-slate-200 bg-white p-5 shadow-sm flex items-center justify-between">
-                    <div>
+                <div className="rounded-xl border-l-4 border-l-amber-500 border border-slate-200 bg-white p-5 shadow-sm flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Inventory Status</p>
                         <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={inventoryStatus?.totalItems ?? 0} format={(n) => `${n} Items`} /></p>
                         <div className="flex items-center gap-2 mt-1">
@@ -368,8 +369,8 @@ export default function DashboardPage() {
             </div>
 
             {/* Trend Chart + Revenue Breakdown */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm flex flex-col gap-4 min-w-0">
+            <div className="grid grid-cols-1 @4xl:grid-cols-3 gap-6">
+                <div className="@4xl:col-span-2 rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm flex flex-col gap-4 min-w-0">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
                         <div className="flex items-center gap-2">
                             <div className="h-8 w-8 rounded-lg bg-[#044d73]/10 text-[#044d73] flex items-center justify-center">
@@ -408,7 +409,7 @@ export default function DashboardPage() {
                                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#64748b" }} />
                                     <YAxis
                                         tick={{ fontSize: 11, fill: "#64748b" }}
-                                        tickFormatter={(v) => `${settings.currencySymbol}${v >= 1000 ? (v / 1000).toFixed(0) + "k" : v}`}
+                                        tickFormatter={(v) => `${settings.currencySymbol}${formatCompact(v)}`}
                                     />
                                     <Tooltip
                                         formatter={(value: any, name: any) =>
@@ -490,7 +491,7 @@ export default function DashboardPage() {
             </div>
 
             {/* Bottom Section: Critical Stock Watchlist & Recent Transactions */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 @3xl:grid-cols-2 gap-6">
                 <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-4 min-w-0 flex flex-col justify-between">
                     <div className="space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -639,8 +640,8 @@ export default function DashboardPage() {
                                     </div>
                                     <div className="min-w-0">
                                         <div className="flex items-center gap-2">
-                                            <span className="text-xs font-bold text-slate-800 truncate">{tx.voucherNo}</span>
-                                            <span className="text-[10px] text-slate-400">({tx.type})</span>
+                                            <span className="shrink-0 text-xs font-bold text-slate-800">{tx.voucherNo}</span>
+                                            <span className="min-w-0 truncate text-[10px] text-slate-400">({tx.type})</span>
                                         </div>
                                         <p className="text-[11px] text-slate-500 truncate mt-0.5">{tx.partyName}</p>
                                     </div>

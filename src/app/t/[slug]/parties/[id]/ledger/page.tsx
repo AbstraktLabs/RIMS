@@ -230,7 +230,7 @@ export default function PartyLedgerPage({
   return (
     <div className="flex flex-col gap-6 md:gap-8 pb-16">
       {/* Header Banner */}
-      <div className="print:hidden rounded-xl bg-[#044d73] px-4 py-4 sm:px-6 sm:py-5 text-white shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="print:hidden rounded-xl bg-[#044d73] px-4 py-4 sm:px-6 sm:py-5 text-white shadow-sm flex flex-col @2xl:flex-row @2xl:items-center @2xl:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">Party Ledger</h1>
@@ -251,7 +251,7 @@ export default function PartyLedgerPage({
           )}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+        <div className="flex shrink-0 items-center gap-2 flex-wrap">
           <button
             type="button"
             onClick={() => loadLedger()}
@@ -274,9 +274,9 @@ export default function PartyLedgerPage({
 
       {/* Stat Dashboards (Hidden when Printing) */}
       {ledger && (
-        <div className="print:hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-xl border border-slate-200 border-l-4 border-l-slate-400 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between">
-            <div>
+        <div className="print:hidden grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4">
+          <div className="rounded-xl border border-slate-200 border-l-4 border-l-slate-400 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
               <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">
                 Opening Balance
               </p>
@@ -294,8 +294,8 @@ export default function PartyLedgerPage({
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 border-l-4 border-l-sky-500 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between">
-            <div>
+          <div className="rounded-xl border border-slate-200 border-l-4 border-l-sky-500 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
               <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">
                 Total Debit (Dr)
               </p>
@@ -308,8 +308,8 @@ export default function PartyLedgerPage({
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-200 border-l-4 border-l-indigo-500 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between">
-            <div>
+          <div className="rounded-xl border border-slate-200 border-l-4 border-l-indigo-500 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
               <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">
                 Total Credit (Cr)
               </p>
@@ -327,9 +327,9 @@ export default function PartyLedgerPage({
               ledger.summary.closingBalanceType === "Debit Balance"
                 ? "border-l-emerald-500"
                 : "border-l-amber-500"
-            } bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between`}
+            } bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3`}
           >
-            <div>
+            <div className="min-w-0 flex-1">
               <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">
                 {ledger.summary.closingBalanceType}
               </p>

@@ -29,6 +29,7 @@ import {
 import { api } from "@/lib/client/http";
 import { useSession } from "@/lib/client/session";
 import { AnimatedStatValue } from "@/components/pharma/animated-stat-value";
+import { formatCompact } from "@/lib/client/format";
 
 /* ------------------------------------------------------------------ */
 /* Types — mirror the analytics controller's return shapes             */
@@ -237,7 +238,7 @@ export default function AnalyticsPage() {
                                     value={monthFrom}
                                     max={monthTo || undefined}
                                     onChange={(e) => setMonthFrom(e.target.value)}
-                                    className="flex-1 sm:flex-none rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
+                                    className="min-w-0 flex-1 sm:flex-none rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
                                 />
                                 <span className="text-xs text-slate-400">to</span>
                                 <input
@@ -245,7 +246,7 @@ export default function AnalyticsPage() {
                                     value={monthTo}
                                     min={monthFrom || undefined}
                                     onChange={(e) => setMonthTo(e.target.value)}
-                                    className="flex-1 sm:flex-none rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
+                                    className="min-w-0 flex-1 sm:flex-none rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
                                 />
                             </>
                         ) : (
@@ -256,7 +257,7 @@ export default function AnalyticsPage() {
                                     max={2100}
                                     value={yearFrom}
                                     onChange={(e) => setYearFrom(e.target.value)}
-                                    className="flex-1 sm:flex-none w-24 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
+                                    className="min-w-0 flex-1 sm:flex-none w-24 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
                                 />
                                 <span className="text-xs text-slate-400">to</span>
                                 <input
@@ -265,7 +266,7 @@ export default function AnalyticsPage() {
                                     max={2100}
                                     value={yearTo}
                                     onChange={(e) => setYearTo(e.target.value)}
-                                    className="flex-1 sm:flex-none w-24 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
+                                    className="min-w-0 flex-1 sm:flex-none w-24 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-[#044d73]"
                                 />
                             </>
                         )}
@@ -287,44 +288,44 @@ export default function AnalyticsPage() {
             </div>
 
             {/* Stat cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="rounded-xl border-l-4 border-l-[#044d73] border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between">
-                    <div>
+            <div className="grid grid-cols-1 @2xl:grid-cols-3 gap-4">
+                <div className="rounded-xl border-l-4 border-l-[#044d73] border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                         <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Revenue</p>
                         <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={Math.round(stats.revenue * 100)} format={moneyFromPaisa} /></p>
                     </div>
-                    <div className="flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-xl bg-[#044d73]/10 text-[#044d73]">
+                    <div className="flex h-11 w-11 shrink-0 sm:h-12 sm:w-12 items-center justify-center rounded-xl bg-[#044d73]/10 text-[#044d73]">
                         <Wallet className="h-5 w-5 sm:h-6 sm:w-6" />
                     </div>
                 </div>
 
-                <div className="rounded-xl border-l-4 border-l-rose-500 border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between">
-                    <div>
+                <div className="rounded-xl border-l-4 border-l-rose-500 border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                         <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Total Expense</p>
                         <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={Math.round(stats.totalExpense * 100)} format={moneyFromPaisa} /></p>
                     </div>
-                    <div className="flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                    <div className="flex h-11 w-11 shrink-0 sm:h-12 sm:w-12 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
                         <Receipt className="h-5 w-5 sm:h-6 sm:w-6" />
                     </div>
                 </div>
 
-                <div className={`rounded-xl border-l-4 ${isProfitPositive ? "border-l-emerald-500" : "border-l-rose-500"} border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between`}>
-                    <div>
+                <div className={`rounded-xl border-l-4 ${isProfitPositive ? "border-l-emerald-500" : "border-l-rose-500"} border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3`}>
+                    <div className="min-w-0 flex-1">
                         <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Net Profit</p>
                         <p className={`text-2xl sm:text-3xl font-bold mt-1 ${isProfitPositive ? "text-emerald-600" : "text-rose-600"}`}>
                             <AnimatedStatValue value={Math.round(stats.netProfit * 100)} format={moneyFromPaisa} />
                         </p>
                     </div>
-                    <div className={`flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-xl ${isProfitPositive ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>
+                    <div className={`flex h-11 w-11 shrink-0 sm:h-12 sm:w-12 items-center justify-center rounded-xl ${isProfitPositive ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>
                         {isProfitPositive ? <TrendingUp className="h-5 w-5 sm:h-6 sm:w-6" /> : <TrendingDown className="h-5 w-5 sm:h-6 sm:w-6" />}
                     </div>
                 </div>
             </div>
 
             {/* Trend chart + expense split */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 @4xl:grid-cols-3 gap-4">
                 {/* Area + line combo chart */}
-                <div className="lg:col-span-2 rounded-xl border border-slate-200 bg-white shadow-sm p-4 sm:p-5 flex flex-col gap-4 min-w-0">
+                <div className="@4xl:col-span-2 rounded-xl border border-slate-200 bg-white shadow-sm p-4 sm:p-5 flex flex-col gap-4 min-w-0">
                     <div className="flex items-center gap-2">
                         <div className="w-7 h-7 rounded-lg bg-[#044d73]/10 flex items-center justify-center">
                             <TrendingUp className="w-3.5 h-3.5 text-[#044d73]" />
@@ -352,7 +353,7 @@ export default function AnalyticsPage() {
                                 </defs>
                                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                                 <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#64748b" }} />
-                                <YAxis tick={{ fontSize: 11, fill: "#64748b" }} />
+                                <YAxis tick={{ fontSize: 11, fill: "#64748b" }} tickFormatter={(v) => formatCompact(v)} />
                                 <Tooltip
                                     contentStyle={{ backgroundColor: "#ffffff", border: "1px solid #e2e8f0", borderRadius: "8px", fontSize: "12px" }}
                                     formatter={tooltipFormatter}
