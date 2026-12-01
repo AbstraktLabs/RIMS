@@ -1459,7 +1459,7 @@ export default function SalesPage() {
           <div className="min-w-0 flex-1">
             <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">Total Revenue</p>
             <p className="text-xl sm:text-2xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={stats.totalRevenue} format={rs} /></p>
-            <p className="text-[10px] text-slate-400 mt-0.5">after returns</p>
+            <p className="text-[10px] text-slate-400 mt-0.5">after returns, incl. tax</p>
           </div>
           <div className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-[#044d73]/10 text-[#044d73]">
             <Wallet className="h-5 w-5 sm:h-6 sm:w-6" />

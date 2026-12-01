@@ -1560,18 +1560,19 @@ export default function PurchasePage() {
 
       {/* Stats */}
       <div className="grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4">
-        {[
+        {([
           { label: "Total Purchases", value: stats.total, format: undefined, border: "border-l-slate-400", iconBg: "bg-slate-50 text-slate-600", icon: <Receipt className="h-5 w-5 sm:h-6 sm:w-6" /> },
-          { label: "Total Spend", value: stats.amount, format: rs, border: "border-l-[#044d73]", iconBg: "bg-[#044d73]/10 text-[#044d73]", icon: <Wallet className="h-5 w-5 sm:h-6 sm:w-6" /> },
+          { label: "Total Spend", value: stats.amount, format: rs, hint: "Counted in profit only once sold", border: "border-l-[#044d73]", iconBg: "bg-[#044d73]/10 text-[#044d73]", icon: <Wallet className="h-5 w-5 sm:h-6 sm:w-6" /> },
           { label: "Cash Purchases", value: stats.cash, format: undefined, border: "border-l-emerald-500", iconBg: "bg-emerald-50 text-emerald-600", icon: <Banknote className="h-5 w-5 sm:h-6 sm:w-6" /> },
           { label: "Credit Purchases", value: stats.credit, format: undefined, border: "border-l-amber-500", iconBg: "bg-amber-50 text-amber-600", icon: <CreditCard className="h-5 w-5 sm:h-6 sm:w-6" /> },
-        ].map(s => (
+        ] as { label: string; value: number; format?: (n: number) => string; hint?: string; border: string; iconBg: string; icon: React.ReactNode }[]).map(s => (
           <div key={s.label} className={`rounded-xl border-l-4 ${s.border} border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3`}>
             <div className="min-w-0 flex-1">
               <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">{s.label}</p>
               <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1">
                 <AnimatedStatValue value={s.value} format={s.format} />
               </p>
+              {s.hint && <p className="text-[11px] text-slate-400 mt-1">{s.hint}</p>}
             </div>
             <div className={`flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl ${s.iconBg}`}>
               {s.icon}
@@ -2632,6 +2633,11 @@ export default function PurchasePage() {
                                       onChange={e => updateLine(line.id, { price: e.target.value === "" ? "" : Number(e.target.value) })}
                                       className="h-10 w-full min-w-[85px] rounded-lg border border-slate-200 bg-white px-3 text-base text-slate-700 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73] lg:h-9 lg:text-xs"
                                     />
+                                    {line.itemId && line.price !== "" && n(line.price) === 0 && (
+                                      <p className="mt-1 text-[10px] leading-snug text-amber-700">
+                                        Rate 0: the full sale price will count as profit
+                                      </p>
+                                    )}
                                   </td>
                                   <td className="order-7 lg:order-0 lg:py-3 lg:px-2 lg:text-center">
                                     <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">VAT</span>

@@ -30,6 +30,7 @@ import { api } from "@/lib/client/http";
 import { useSession } from "@/lib/client/session";
 import { AnimatedStatValue } from "@/components/pharma/animated-stat-value";
 import { formatCompact } from "@/lib/client/format";
+import { ProfitWorking, type ProfitWorkingData } from "@/components/ui/profit-working";
 
 /* ------------------------------------------------------------------ */
 /* Types — mirror the analytics controller's return shapes             */
@@ -39,6 +40,7 @@ interface SummaryCards {
     revenue: number;
     totalExpense: number;
     netProfit: number;
+    working?: ProfitWorkingData;
 }
 
 interface BreakdownRow {
@@ -168,7 +170,7 @@ export default function AnalyticsPage() {
             trend.map((r) => ({
                 label: r.period,
                 Revenue: r.revenue,
-                Expense: r.totalExpense,
+                Costs: r.totalExpense,
                 "Net Profit": r.netProfit,
             })),
         [trend]
@@ -293,6 +295,7 @@ export default function AnalyticsPage() {
                     <div className="min-w-0 flex-1">
                         <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Revenue</p>
                         <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={Math.round(stats.revenue * 100)} format={moneyFromPaisa} /></p>
+                        <p className="text-[11px] text-slate-400 mt-1">Excl. tax, after returns</p>
                     </div>
                     <div className="flex h-11 w-11 shrink-0 sm:h-12 sm:w-12 items-center justify-center rounded-xl bg-[#044d73]/10 text-[#044d73]">
                         <Wallet className="h-5 w-5 sm:h-6 sm:w-6" />
@@ -301,8 +304,9 @@ export default function AnalyticsPage() {
 
                 <div className="rounded-xl border-l-4 border-l-rose-500 border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                        <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Total Expense</p>
+                        <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Total Costs</p>
                         <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={Math.round(stats.totalExpense * 100)} format={moneyFromPaisa} /></p>
+                        <p className="text-[11px] text-slate-400 mt-1">Cost of items sold + expenses</p>
                     </div>
                     <div className="flex h-11 w-11 shrink-0 sm:h-12 sm:w-12 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
                         <Receipt className="h-5 w-5 sm:h-6 sm:w-6" />
@@ -315,12 +319,17 @@ export default function AnalyticsPage() {
                         <p className={`text-2xl sm:text-3xl font-bold mt-1 ${isProfitPositive ? "text-emerald-600" : "text-rose-600"}`}>
                             <AnimatedStatValue value={Math.round(stats.netProfit * 100)} format={moneyFromPaisa} />
                         </p>
+                        <p className="text-[11px] text-slate-400 mt-1">Revenue − total costs</p>
                     </div>
                     <div className={`flex h-11 w-11 shrink-0 sm:h-12 sm:w-12 items-center justify-center rounded-xl ${isProfitPositive ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>
                         {isProfitPositive ? <TrendingUp className="h-5 w-5 sm:h-6 sm:w-6" /> : <TrendingDown className="h-5 w-5 sm:h-6 sm:w-6" />}
                     </div>
                 </div>
             </div>
+
+            {stats.working && (
+                <ProfitWorking sales={stats.revenue} netProfit={stats.netProfit} working={stats.working} money={money} />
+            )}
 
             {/* Trend chart + expense split */}
             <div className="grid grid-cols-1 @4xl:grid-cols-3 gap-4">
@@ -330,7 +339,7 @@ export default function AnalyticsPage() {
                         <div className="w-7 h-7 rounded-lg bg-[#044d73]/10 flex items-center justify-center">
                             <TrendingUp className="w-3.5 h-3.5 text-[#044d73]" />
                         </div>
-                        <span className="text-sm font-semibold text-slate-700">Revenue vs Expense</span>
+                        <span className="text-sm font-semibold text-slate-700">Revenue vs Costs</span>
                         <span className="text-xs text-slate-400">— {viewMode}</span>
                     </div>
 
@@ -360,7 +369,7 @@ export default function AnalyticsPage() {
                                 />
                                 <Legend wrapperStyle={{ fontSize: "12px" }} />
                                 <Area type="monotone" dataKey="Revenue" stroke={COLORS.revenue} fill="url(#revFill)" strokeWidth={2} />
-                                <Area type="monotone" dataKey="Expense" stroke={COLORS.expense} fill="url(#expFill)" strokeWidth={2} />
+                                <Area type="monotone" dataKey="Costs" stroke={COLORS.expense} fill="url(#expFill)" strokeWidth={2} />
                                 <Line type="monotone" dataKey="Net Profit" stroke={COLORS.profit} strokeWidth={2.5} dot={{ r: 3 }} />
                             </ComposedChart>
                         </ResponsiveContainer>
@@ -373,13 +382,13 @@ export default function AnalyticsPage() {
                         <div className="w-7 h-7 rounded-lg bg-[#044d73]/10 flex items-center justify-center">
                             <PieIcon className="w-3.5 h-3.5 text-[#044d73]" />
                         </div>
-                        <span className="text-sm font-semibold text-slate-700">Expense Split</span>
+                        <span className="text-sm font-semibold text-slate-700">Cost Split</span>
                     </div>
 
                     {loading ? (
                         <div className="h-56 flex items-center justify-center text-xs text-slate-400">Loading…</div>
                     ) : expenseSplit.total === 0 ? (
-                        <div className="h-56 flex items-center justify-center text-xs text-slate-400">No expense data.</div>
+                        <div className="h-56 flex items-center justify-center text-xs text-slate-400">No costs in this range.</div>
                     ) : (
                         <>
                             <ResponsiveContainer width="100%" height={200}>
@@ -429,7 +438,7 @@ export default function AnalyticsPage() {
                         <table className="w-full text-sm">
                             <thead>
                                 <tr className="border-b border-slate-100">
-                                    {["Period", "Revenue", "Cost of Goods", "Expenses", "Total Expense", "Net Profit"].map((h, i) => (
+                                    {["Period", "Revenue", "Cost of Items Sold", "Expenses", "Total Costs", "Net Profit"].map((h, i) => (
                                         <th key={h} className={`text-[10px] font-bold uppercase tracking-widest px-4 py-3 ${i === 0 ? "text-left" : "text-right"} text-slate-400`}>
                                             {h}
                                         </th>

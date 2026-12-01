@@ -37,6 +37,7 @@ import { useSession } from "@/lib/client/session";
 import { CriticalStockReportModal } from "@/components/pharma/CriticalStockReportModal";
 import { AnimatedStatValue } from "@/components/pharma/animated-stat-value";
 import { formatCompact } from "@/lib/client/format";
+import { ProfitWorking, type ProfitWorkingData } from "@/components/ui/profit-working";
 
 type ViewMode = "monthly" | "yearly";
 
@@ -128,6 +129,7 @@ export default function DashboardPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [stats, setStats] = useState<SummaryStats | null>(null);
+    const [working, setWorking] = useState<ProfitWorkingData | null>(null);
     const [inventoryStatus, setInventoryStatus] = useState<InventoryStatus | null>(null);
     const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
     const [watchlistPage, setWatchlistPage] = useState(1);
@@ -165,6 +167,7 @@ export default function DashboardPage() {
 
             if (summaryRes.status === "fulfilled") {
                 setStats(summaryRes.value.data.stats);
+                setWorking(summaryRes.value.data.working ?? null);
                 setInventoryStatus(summaryRes.value.data.inventoryStatus);
             }
             if (watchlistRes.status === "fulfilled") setWatchlist(watchlistRes.value.data.items ?? []);
@@ -202,7 +205,7 @@ export default function DashboardPage() {
     const chartData = trend.map((t) => ({
         label: t.label,
         Revenue: t.revenue,
-        Expenses: t.expenses,
+        Costs: t.expenses,
         "Net Profit": t.netProfit,
     }));
 
@@ -315,6 +318,7 @@ export default function DashboardPage() {
                     <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Sales</p>
                         <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={Math.round(stats?.totalSales ?? 0)} format={formatMoney} /></p>
+                        <p className="text-[11px] text-slate-400 mt-1">Excl. tax, after returns</p>
                     </div>
                     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#044d73]/10 text-[#044d73]">
                         <DollarSign className="h-6 w-6" />
@@ -329,6 +333,7 @@ export default function DashboardPage() {
                             <span className="font-bold text-emerald-700">{(stats?.profitMargin ?? 0).toFixed(1)}%</span>
                             <span className="text-slate-400">profit margin</span>
                         </div>
+                        <p className="text-[11px] text-slate-400 mt-0.5">Sales − cost of items sold − expenses</p>
                     </div>
                     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                         <TrendingUp className="h-6 w-6" />
@@ -337,11 +342,12 @@ export default function DashboardPage() {
 
                 <div className="rounded-xl border-l-4 border-l-rose-500 border border-slate-200 bg-white p-5 shadow-sm flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Purchases & Outflow</p>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Purchases & Expenses</p>
                         <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={Math.round(totalOutflow)} format={formatMoney} /></p>
                         <p className="text-[11px] text-slate-400 mt-1">
                             Pur: {formatMoney(stats?.purchases ?? 0)} · Exp: {formatMoney(stats?.outflow ?? 0)}
                         </p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">Purchases count as a cost only once sold</p>
                     </div>
                     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
                         <Receipt className="h-6 w-6" />
@@ -368,6 +374,10 @@ export default function DashboardPage() {
                 </div>
             </div>
 
+            {stats && working && (
+                <ProfitWorking sales={stats.totalSales} netProfit={stats.netProfit} working={working} money={formatMoney} />
+            )}
+
             {/* Trend Chart + Revenue Breakdown */}
             <div className="grid grid-cols-1 @4xl:grid-cols-3 gap-6">
                 <div className="@4xl:col-span-2 rounded-xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm flex flex-col gap-4 min-w-0">
@@ -377,8 +387,8 @@ export default function DashboardPage() {
                                 <BarChart3 className="h-4 w-4" />
                             </div>
                             <div>
-                                <h3 className="text-sm font-bold text-slate-900">Revenue, Outflows & Profit Trends</h3>
-                                <p className="text-xs text-slate-400">Comparative business performance over time</p>
+                                <h3 className="text-sm font-bold text-slate-900">Revenue, Costs & Profit Trends</h3>
+                                <p className="text-xs text-slate-400">Costs = cost of items sold + expenses</p>
                             </div>
                         </div>
 
@@ -424,7 +434,7 @@ export default function DashboardPage() {
                                     />
                                     <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "10px" }} />
                                     <Area type="monotone" dataKey="Revenue" stroke="#044d73" strokeWidth={2.5} fill="url(#dashRevGrad)" />
-                                    <Area type="monotone" dataKey="Expenses" stroke="#f43f5e" strokeWidth={2} fill="url(#dashExpGrad)" />
+                                    <Area type="monotone" dataKey="Costs" stroke="#f43f5e" strokeWidth={2} fill="url(#dashExpGrad)" />
                                     <Line type="monotone" dataKey="Net Profit" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3.5, fill: "#10b981" }} />
                                 </ComposedChart>
                             </ResponsiveContainer>

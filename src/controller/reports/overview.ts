@@ -4,7 +4,7 @@ import type { AuthContext } from "@/lib/api/handler";
 import { badRequest } from "@/lib/errors";
 import { num, round2 } from "@/lib/num";
 import { addDays } from "../_shared/dates";
-import { reportContext, rows, type ReportContext } from "./context";
+import { canSeeCost, reportContext, rows, type ReportContext } from "./context";
 import { saleLinesSql } from "./sales";
 
 // Dashboard and Analytics figures in the shape the pharmacy-style pages use.
@@ -87,7 +87,8 @@ interface PeriodRow {
   revenue: number;
   costOfGoods: number;
   purchases: number;
-  expenses: number; // recorded expenses plus write-offs
+  expenses: number; // recorded expenses
+  writeOffs: number; // damaged or expired stock written off
 }
 
 async function perPeriod(c: ReportContext, periods: Period[], fmt: string): Promise<PeriodRow[]> {
@@ -120,12 +121,41 @@ async function perPeriod(c: ReportContext, periods: Period[], fmt: string): Prom
     revenue: round2(num(s.get(p.key)?.revenue)),
     costOfGoods: round2(num(s.get(p.key)?.cost)),
     purchases: round2(num(pu.get(p.key)?.amount)),
-    expenses: round2(num(ex.get(p.key)?.amount) + num(wo.get(p.key)?.amount)),
+    expenses: round2(num(ex.get(p.key)?.amount)),
+    writeOffs: round2(num(wo.get(p.key)?.amount)),
   }));
 }
 
 const sum = (list: PeriodRow[], k: keyof Omit<PeriodRow, "period">) => round2(list.reduce((t, r) => t + r[k], 0));
-const profitOf = (r: { revenue: number; costOfGoods: number; expenses: number }) => round2(r.revenue - r.costOfGoods - r.expenses);
+const outflowOf = (r: PeriodRow) => round2(r.expenses + r.writeOffs);
+const profitOf = (r: PeriodRow) => round2(r.revenue - r.costOfGoods - r.expenses - r.writeOffs);
+
+/**
+ * What the profit figure is made of, so the pages can show the working:
+ * purchases only become a cost when the goods are sold, so what's still on
+ * the shelf (stock value) explains the gap between "money spent" and profit.
+ * Sales whose items had no cost recorded count in full as profit; flag them.
+ */
+async function profitWorking(auth: AuthContext, c: ReportContext, list: PeriodRow[]) {
+  const [[noCost], [stock]] = await Promise.all([
+    rows<{ lines: string; revenue: string }>(sql`
+      select count(*) as lines, coalesce(sum(l.revenue), 0) as revenue
+        from (${saleLinesSql(c)}) l where l.kind = 1 and l.qty > 0 and l.cost <= 0`),
+    rows<{ value: string; no_cost: string }>(sql`
+      select coalesce(sum(sl.quantity * sl.avg_cost) filter (where sl.quantity > 0), 0) as value,
+             count(distinct sl.variant_id) filter (where sl.quantity > 0 and sl.avg_cost <= 0) as no_cost
+        from stock_levels sl where sl.organization_id = ${c.orgId} ${c.loc(sql`sl.location_id`)}`),
+  ]);
+  return {
+    costOfGoods: sum(list, "costOfGoods"),
+    expenses: sum(list, "expenses"),
+    writeOffs: sum(list, "writeOffs"),
+    purchases: sum(list, "purchases"),
+    ...(canSeeCost(auth) && { stockValue: round2(num(stock.value)) }),
+    noCostSales: { lines: num(noCost.lines), revenue: round2(num(noCost.revenue)) },
+    noCostStockItems: num(stock.no_cost),
+  };
+}
 
 // ── analytics ────────────────────────────────────────────────
 
@@ -133,8 +163,8 @@ export async function analyticsStats(auth: AuthContext, q: RangeQuery) {
   const { c, periods, fmt } = await context(auth, q);
   const list = await perPeriod(c, periods, fmt);
   const revenue = sum(list, "revenue");
-  const totalExpense = round2(sum(list, "costOfGoods") + sum(list, "expenses"));
-  return { revenue, totalExpense, netProfit: round2(revenue - totalExpense) };
+  const totalExpense = round2(sum(list, "costOfGoods") + sum(list, "expenses") + sum(list, "writeOffs"));
+  return { revenue, totalExpense, netProfit: round2(revenue - totalExpense), working: await profitWorking(auth, c, list) };
 }
 
 export async function analyticsBreakdown(auth: AuthContext, q: RangeQuery) {
@@ -142,8 +172,9 @@ export async function analyticsBreakdown(auth: AuthContext, q: RangeQuery) {
   return (await perPeriod(c, periods, fmt)).map((r) => ({
     period: r.period,
     purchaseExpense: r.costOfGoods,
-    manualExpense: r.expenses,
-    totalExpense: round2(r.costOfGoods + r.expenses),
+    manualExpense: outflowOf(r),
+    purchases: r.purchases,
+    totalExpense: round2(r.costOfGoods + outflowOf(r)),
     revenue: r.revenue,
     netProfit: profitOf(r),
   }));
@@ -154,7 +185,7 @@ export async function analyticsTrend(auth: AuthContext, q: RangeQuery) {
   return (await perPeriod(c, periods, fmt)).map((r) => ({
     period: r.period,
     revenue: r.revenue,
-    totalExpense: round2(r.costOfGoods + r.expenses),
+    totalExpense: round2(r.costOfGoods + outflowOf(r)),
     netProfit: profitOf(r),
   }));
 }
@@ -172,7 +203,7 @@ export async function expenseSplit(auth: AuthContext, q: RangeQuery) {
        group by 1 order by 2 desc`),
   ]);
   const categories = [
-    ...(num(cogs.cost) > 0 ? [{ category: "Cost of Goods", amount: round2(num(cogs.cost)) }] : []),
+    ...(num(cogs.cost) > 0 ? [{ category: "Cost of Items Sold", amount: round2(num(cogs.cost)) }] : []),
     ...cats.map((r) => ({ category: r.category, amount: round2(num(r.amount)) })),
     ...(num(lost.loss) > 0 ? [{ category: "Inventory Write-off", amount: round2(num(lost.loss)) }] : []),
   ];
@@ -196,15 +227,17 @@ export async function dashboardStats(auth: AuthContext, q: RangeQuery) {
       (select count(*) from stock_lots l where l.organization_id = ${c.orgId} and l.quantity_available > 0
           and l.expiry_date <= ${addDays(today, c.settings.expiryAlertDays)} ${c.loc(sql`l.location_id`)}) as expiring`);
   const revenue = sum(list, "revenue");
-  const netProfit = round2(revenue - sum(list, "costOfGoods") - sum(list, "expenses"));
+  const outflow = round2(sum(list, "expenses") + sum(list, "writeOffs"));
+  const netProfit = round2(revenue - sum(list, "costOfGoods") - outflow);
   return {
     stats: {
       totalSales: revenue,
       purchases: sum(list, "purchases"),
-      outflow: sum(list, "expenses"),
+      outflow,
       netProfit,
       profitMargin: revenue > 0 ? round2((netProfit / revenue) * 100) : 0,
     },
+    working: await profitWorking(auth, c, list),
     inventoryStatus: { totalItems: num(inv.total_items), lowStockCount: num(inv.low_stock), expiringCount: num(inv.expiring) },
   };
 }
@@ -213,7 +246,7 @@ export async function dashboardTrend(auth: AuthContext, q: RangeQuery) {
   const { c, periods, fmt } = await context(auth, q);
   const list = await perPeriod(c, periods, fmt);
   return {
-    points: list.map((r) => ({ label: r.period, revenue: r.revenue, expenses: round2(r.costOfGoods + r.expenses), netProfit: profitOf(r) })),
+    points: list.map((r) => ({ label: r.period, revenue: r.revenue, expenses: round2(r.costOfGoods + outflowOf(r)), netProfit: profitOf(r) })),
   };
 }
 

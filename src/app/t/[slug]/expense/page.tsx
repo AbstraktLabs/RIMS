@@ -784,6 +784,7 @@ export default function ExpensesPage() {
                 format={formatCurrency}
               />
             </p>
+            <p className="text-[11px] text-slate-400 mt-0.5">All of this is taken off Net Profit</p>
           </div>
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 sm:h-12 sm:w-12">
             <TrendingDown className="h-5 w-5 sm:h-6 sm:w-6" />
