@@ -1113,7 +1113,7 @@ export default function SalesPage() {
   }
 
   async function handleSelectItem(lineId: string, product: Product) {
-    const batchTracked = Boolean(product.trackBatches);
+    const batchTracked = Boolean(settings.enableBatchTracking || settings.enableExpiryTracking);
     const serialTracked = Boolean(settings.enableSerialTracking && product.trackSerials);
     updateLine(lineId, {
       productId: product.id,
@@ -1199,7 +1199,7 @@ export default function SalesPage() {
 
   /* ---- validation ---- */
 
-  const needsBatch = (productId: string) => Boolean(settings.enableBatchTracking && products.find((p) => p.id === productId)?.trackBatches);
+  const needsBatch = (productId: string) => Boolean(productId && (settings.enableBatchTracking || settings.enableExpiryTracking));
   const needsSerials = (productId: string) => Boolean(settings.enableSerialTracking && products.find((p) => p.id === productId)?.trackSerials);
   const showBatchColumn = form.items.some((li) => needsBatch(li.productId));
   const validItems = form.items.filter((li) => li.productId && (!needsBatch(li.productId) || li.batchId) && n(li.qty) > 0);

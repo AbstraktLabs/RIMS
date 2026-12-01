@@ -1876,29 +1876,6 @@ export default function InventoryPage() {
                       onChange={(v) => setField("minStockLevel", v)}
                     />
                   </Field>
-                  <Field label="Batch Tracking" hint="Require batch numbers on purchases &amp; sales">
-                    <label className="flex h-[46px] cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={form.trackBatches || form.trackExpiry}
-                        disabled={form.trackExpiry}
-                        onChange={(e) => setField("trackBatches", e.target.checked)}
-                        className="h-4 w-4 accent-[#044d73]"
-                      />
-                      Track batch numbers
-                    </label>
-                  </Field>
-                  <Field label="Expiry Date" hint="Ask for an expiry date on every purchase batch">
-                    <label className="flex h-[46px] cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={form.trackExpiry}
-                        onChange={(e) => setForm((p) => ({ ...p, trackExpiry: e.target.checked, trackBatches: e.target.checked || p.trackBatches }))}
-                        className="h-4 w-4 accent-[#044d73]"
-                      />
-                      This item has an expiry date
-                    </label>
-                  </Field>
                   {settings.enableSerialTracking && (
                     <Field label="Serial / IMEI Tracking" hint="Require a unique serial or IMEI per unit">
                       <label className="flex h-[46px] cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-700">
