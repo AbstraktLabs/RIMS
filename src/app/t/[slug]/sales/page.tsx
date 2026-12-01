@@ -7,6 +7,7 @@ import {
   AlertCircle, User, UserPlus, Printer, Package, Undo2,
 } from "lucide-react";
 import { api } from "@/lib/client/http";
+import { usePartySearch } from "@/lib/client/party-search";
 import { useSession } from "@/lib/client/session";
 import { AnimatedStatValue } from "@/components/pharma/animated-stat-value";
 import { TaxInvoiceModal, TaxInvoiceData, InvoiceItem } from "@/components/pharma/TaxInvoiceModal";
@@ -217,6 +218,7 @@ interface Pagination {
 interface SaleStats {
   totalCount: number;
   totalRevenue: number;
+  totalPaid: number;
   cashCount: number;
   cashRevenue: number;
   creditCount: number;
@@ -228,7 +230,7 @@ interface SaleStats {
 /* ------------------------------------------------------------------ */
 
 const n = (v: Num) => (v === "" ? 0 : v);
-const rs = (v: number) => `Rs. ${v.toFixed(2)}`;
+const rs = (v: number) => `Rs. ${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const PAGE_LIMIT = 8;
 
 function invoiceLabel(invoiceNumber: string) {
@@ -428,7 +430,8 @@ function CustomerCombobox({
 
   const activeCustomers = customers.filter((c) => Boolean(c.status));
 
-  const filtered = query.trim()
+  const remote = usePartySearch<Customer>(query, "CUSTOMER");
+  const local = query.trim()
     ? activeCustomers.filter(
         (c) =>
           c.name.toLowerCase().includes(query.toLowerCase()) ||
@@ -437,6 +440,7 @@ function CustomerCombobox({
           (c.contactPerson ?? "").toLowerCase().includes(query.toLowerCase())
       )
     : activeCustomers;
+  const filtered = [...local, ...remote.filter((r) => !local.some((c) => c.id === r.id))];
 
   const exactMatch = activeCustomers.some((c) => c.name.toLowerCase() === query.trim().toLowerCase());
 
@@ -694,7 +698,7 @@ export default function SalesPage() {
   const locationId = session.activeLocationId;
   const vatDefault = Boolean(settings.taxRegistered);
   const currency = settings.currencySymbol || "Rs.";
-  const rs = (v: number) => `${currency} ${v.toFixed(2)}`;
+  const rs = (v: number) => `${currency} ${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const [sales, setSales] = useState<SaleRecord[]>([]);
   const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: PAGE_LIMIT, total: 0, totalPages: 1 });
 
@@ -705,7 +709,7 @@ export default function SalesPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [stats, setStats] = useState<SaleStats>({
-    totalCount: 0, totalRevenue: 0, cashCount: 0, cashRevenue: 0, creditCount: 0, creditRevenue: 0,
+    totalCount: 0, totalRevenue: 0, totalPaid: 0, cashCount: 0, cashRevenue: 0, creditCount: 0, creditRevenue: 0,
   });
 
   const [search, setSearch] = useState("");
@@ -827,8 +831,9 @@ export default function SalesPage() {
         if (next.paymentType === "CASH") { cashCount += 1; cashRevenue += Number(next.grandTotal); }
         else if (next.paymentType === "CREDIT") { creditCount += 1; creditRevenue += Number(next.grandTotal); }
       }
-      return { totalCount, totalRevenue, cashCount, cashRevenue, creditCount, creditRevenue };
+      return { ...s, totalCount, totalRevenue, cashCount, cashRevenue, creditCount, creditRevenue };
     });
+    void loadStats(); // the received / due split comes from the server
   }
 
   /* ---- client-side filtering of the current page (search has no backend
@@ -1470,9 +1475,9 @@ export default function SalesPage() {
       {loadError && <div className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-600 font-medium">{loadError}</div>}
 
       {/* Stats — real backend aggregate, fixed regardless of page/search/filter */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-xl border-l-4 border-l-slate-400 border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between">
-          <div>
+      <div className="grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4">
+        <div className="rounded-xl border-l-4 border-l-slate-400 border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">Total Sales</p>
             <p className="text-xl sm:text-2xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={stats.totalCount} /></p>
           </div>
@@ -1480,18 +1485,23 @@ export default function SalesPage() {
             <ShoppingCart className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
-        <div className="rounded-xl border-l-4 border-l-[#044d73] border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between">
-          <div>
+        <div className="rounded-xl border-l-4 border-l-[#044d73] border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">Total Revenue</p>
             <p className="text-xl sm:text-2xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={stats.totalRevenue} format={rs} /></p>
-            <p className="text-[10px] text-slate-400 mt-0.5">after returns</p>
+            <p className="text-[10px] text-slate-400 mt-0.5">after returns, incl. tax</p>
+            <p className="truncate text-[10px] mt-0.5" title={`Received ${rs(stats.totalPaid)} · Due ${rs(Math.max(0, stats.totalRevenue - stats.totalPaid))}`}>
+              <span className="font-semibold text-emerald-600">Received {rs(stats.totalPaid)}</span>
+              <span className="text-slate-300"> · </span>
+              <span className="font-semibold text-amber-600">Due {rs(Math.max(0, stats.totalRevenue - stats.totalPaid))}</span>
+            </p>
           </div>
           <div className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-[#044d73]/10 text-[#044d73]">
             <Wallet className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
-        <div className="rounded-xl border-l-4 border-l-emerald-500 border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between">
-          <div>
+        <div className="rounded-xl border-l-4 border-l-emerald-500 border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">Cash Sales</p>
             <p className="text-xl sm:text-2xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={stats.cashCount} /></p>
           </div>
@@ -1499,12 +1509,11 @@ export default function SalesPage() {
             <Banknote className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
-        <div className="rounded-xl border-l-4 border-l-amber-500 border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between">
-          <div>
+        <div className="rounded-xl border-l-4 border-l-amber-500 border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">Credit Sales</p>
-            <p className="text-xl sm:text-2xl font-bold text-slate-800 mt-1">
-              <AnimatedStatValue value={stats.creditCount} /> <span className="text-sm font-semibold text-slate-500">({rs(stats.creditRevenue)})</span>
-            </p>
+            <p className="text-xl sm:text-2xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={stats.creditCount} /></p>
+            <p className="truncate text-[10px] text-slate-400 mt-0.5" title={rs(stats.creditRevenue)}>{rs(stats.creditRevenue)}</p>
           </div>
           <div className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
             <CreditCard className="h-5 w-5 sm:h-6 sm:w-6" />
@@ -2281,7 +2290,10 @@ export default function SalesPage() {
                             customers={customers}
                             selectedId={form.partyId}
                             selectedName={form.partyName}
-                            onSelectCustomer={(cust) => setForm((p) => ({ ...p, partyId: cust ? cust.id : "", partyName: cust ? cust.name : "" }))}
+                            onSelectCustomer={(cust) => {
+                              if (cust) setCustomers((prev) => (prev.some((x) => x.id === cust.id) ? prev : [cust, ...prev]));
+                              setForm((p) => ({ ...p, partyId: cust ? cust.id : "", partyName: cust ? cust.name : "" }));
+                            }}
                             onStartNewCustomer={handleStartNewCustomerInline}
                           />
                           {form.partyId && (

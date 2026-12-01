@@ -96,6 +96,29 @@ E2E_BASE_URL=http://localhost:3000 pnpm test:e2e hardening  # one suite
 Every suite needs that local test super admin (`E2E_PLATFORM_EMAIL` and
 `E2E_PLATFORM_PASSWORD`), because only the super admin can add a business.
 
+### Load and multi-instance tests
+
+The app keeps no state in memory that matters: sign-in uses signed tokens, login
+limits and the tenant-status cache live in Redis, and stock and document numbers
+are locked in PostgreSQL. So several copies can run side by side behind any load
+balancer. `tests/load/` checks that without a proxy — the scripts spread requests
+round-robin over the copies listed in `PERF_URLS`:
+
+```bash
+pnpm build
+PORT=3201 NODE_ENV=production pnpm start -p 3201 &   # same env as the dev server, own test database
+PORT=3202 NODE_ENV=production pnpm start -p 3202 &
+export PERF_URLS=http://localhost:3201,http://localhost:3202
+node tests/load/seed-big.mjs big.json   # one large shop: 1,500 items, 4,000 invoices
+node tests/load/cluster.mjs             # concurrent sales, last-unit race, sessions, limits, suspension
+node tests/load/load.mjs big.json 50 15  # 50 users for 15 s: actions/s and p50/p95/p99 per screen
+```
+
+In production mode the login limit (30 per IP per 15 minutes) applies, so the
+scripts sign in once and reuse the session. Each copy opens up to 10 database
+connections; keep copies × 10 below PostgreSQL's `max_connections`. If Redis is
+down the app keeps working, but each copy then counts login attempts on its own.
+
 ## Database design
 
 All schema lives in `src/db/schema/`, one file per domain.

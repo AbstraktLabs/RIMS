@@ -293,7 +293,7 @@ export default function AddAccountPage() {
       {/* Main Section Card */}
       <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden">
         {/* Top Controls Bar */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
+        <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col @2xl:flex-row @2xl:items-center justify-between gap-3 bg-white">
           <div className="flex items-center gap-2.5">
             <div className="h-9 w-9 rounded-lg bg-sky-50 text-[#044d73] flex items-center justify-center shrink-0">
               <Users className="h-5 w-5" />
@@ -306,9 +306,9 @@ export default function AddAccountPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex w-full items-center gap-2.5 @2xl:w-auto">
             {/* Search Input */}
-            <div className="relative w-full sm:w-64">
+            <div className="relative min-w-0 flex-1 @2xl:w-64 @2xl:flex-none">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
               <input
                 type="text"

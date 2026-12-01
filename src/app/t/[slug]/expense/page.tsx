@@ -758,9 +758,9 @@ export default function ExpensesPage() {
 
       {/* Stats — fixed whole-dataset totals, updated incrementally, never
           via a full refetch after a create/edit/delete */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 border-l-4 border-l-slate-400 bg-white p-4 shadow-sm flex items-center justify-between sm:p-5">
-          <div>
+      <div className="grid grid-cols-1 gap-4 @md:grid-cols-2 @4xl:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 border-l-4 border-l-slate-400 bg-white p-4 shadow-sm flex items-center justify-between gap-3 sm:p-5">
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">
               Total Expenses
             </p>
@@ -768,13 +768,13 @@ export default function ExpensesPage() {
               <AnimatedStatValue value={stats.totalCount} />
             </p>
           </div>
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-50 text-slate-600 sm:h-12 sm:w-12">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-slate-600 sm:h-12 sm:w-12">
             <Receipt className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 border-l-4 border-l-red-500 bg-white p-4 shadow-sm flex items-center justify-between sm:p-5">
-          <div>
+        <div className="rounded-xl border border-slate-200 border-l-4 border-l-red-500 bg-white p-4 shadow-sm flex items-center justify-between gap-3 sm:p-5">
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">
               Total Spend
             </p>
@@ -784,14 +784,15 @@ export default function ExpensesPage() {
                 format={formatCurrency}
               />
             </p>
+            <p className="text-[11px] text-slate-400 mt-0.5">All of this is taken off Net Profit</p>
           </div>
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-600 sm:h-12 sm:w-12">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 sm:h-12 sm:w-12">
             <TrendingDown className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 border-l-4 border-l-[#044d73] bg-white p-4 shadow-sm flex items-center justify-between sm:p-5">
-          <div>
+        <div className="rounded-xl border border-slate-200 border-l-4 border-l-[#044d73] bg-white p-4 shadow-sm flex items-center justify-between gap-3 sm:p-5">
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">
               Manual Spend
             </p>
@@ -805,13 +806,13 @@ export default function ExpensesPage() {
               {stats.manualCount} entr{stats.manualCount !== 1 ? "ies" : "y"}
             </p>
           </div>
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#044d73]/10 text-[#044d73] sm:h-12 sm:w-12">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#044d73]/10 text-[#044d73] sm:h-12 sm:w-12">
             <Wallet className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 border-l-4 border-l-amber-500 bg-white p-4 shadow-sm flex items-center justify-between sm:p-5">
-          <div>
+        <div className="rounded-xl border border-slate-200 border-l-4 border-l-amber-500 bg-white p-4 shadow-sm flex items-center justify-between gap-3 sm:p-5">
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">
               Inventory Spend
             </p>
@@ -826,7 +827,7 @@ export default function ExpensesPage() {
               {stats.inventoryCount !== 1 ? "ies" : "y"}
             </p>
           </div>
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-amber-600 sm:h-12 sm:w-12">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 sm:h-12 sm:w-12">
             <Boxes className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
         </div>
@@ -873,7 +874,7 @@ export default function ExpensesPage() {
           </div>
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="relative flex-1 sm:flex-none sm:w-36">
+            <div className="relative min-w-0 flex-1 sm:flex-none sm:w-40">
               <Calendar className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="date"
@@ -885,7 +886,7 @@ export default function ExpensesPage() {
               />
             </div>
             <span className="text-xs text-slate-400 shrink-0">to</span>
-            <div className="relative flex-1 sm:flex-none sm:w-36">
+            <div className="relative min-w-0 flex-1 sm:flex-none sm:w-40">
               <Calendar className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="date"

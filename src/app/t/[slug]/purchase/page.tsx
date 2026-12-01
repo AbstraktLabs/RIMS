@@ -7,6 +7,7 @@ import {
   AlertCircle, Calendar, RotateCcw, Printer, User, UserPlus, Package, Undo2,
 } from "lucide-react";
 import { api } from "@/lib/client/http";
+import { usePartySearch } from "@/lib/client/party-search";
 import { useSession } from "@/lib/client/session";
 import { AnimatedStatValue } from "@/components/pharma/animated-stat-value";
 import { DotsLoader } from "@/components/pharma/dots-loader";
@@ -257,7 +258,7 @@ function emptyForm(): PurchaseForm {
     date: todayISO(),
     supplierInvoiceNumber: "",
     paymentType: "CASH",
-    paymentStatus: "PAID",
+    paymentStatus: "UNPAID",
     purcType: "VAT_EXEMPT",
     vatRate: 13,
     partyId: "",
@@ -584,7 +585,8 @@ function SupplierPicker({
   }, []);
 
   const activeSuppliers = suppliers.filter((s) => Boolean(s.status));
-  const filtered = query.trim()
+  const remote = usePartySearch<Supplier>(query, "SUPPLIER");
+  const local = query.trim()
     ? activeSuppliers.filter(
         (s) =>
           s.name.toLowerCase().includes(query.toLowerCase()) ||
@@ -592,6 +594,7 @@ function SupplierPicker({
           (s.panVatNumber ?? "").includes(query)
       )
     : activeSuppliers;
+  const filtered = [...local, ...remote.filter((r) => !local.some((s) => s.id === r.id))];
 
   const exactMatch = activeSuppliers.some((s) => s.name.toLowerCase() === query.trim().toLowerCase());
   const currentDisplay = open ? query : (selectedName || activeSuppliers.find(s => s.id === value)?.name || "");
@@ -702,7 +705,7 @@ export default function PurchasePage() {
   const { session, can, settings } = useSession();
   const canManage = can("purchases.manage");
   const currency = settings.currencySymbol || "Rs.";
-  const rs = (v: number) => `${currency} ${v.toFixed(2)}`;
+  const rs = (v: number) => `${currency} ${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const locationId = session.activeLocationId;
   const [purchases, setPurchases] = useState<PurchaseRecord[]>([]);
 
@@ -1092,9 +1095,10 @@ export default function PurchasePage() {
   const stats = useMemo(() => ({
     total: purchases.length,
     amount: purchases.reduce((s, p) => s + Number(p.grandTotal || 0), 0),
+    paid: purchases.reduce((s, p) => s + Math.min(getPurchasePaymentInfo(p).paid, Number(p.grandTotal || 0)), 0),
     cash: purchases.filter(p => p.paymentType === "CASH").length,
     credit: purchases.filter(p => p.paymentType === "CREDIT").length,
-  }), [purchases]);
+  }), [purchases]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---- purchase modal ---- */
 
@@ -1568,19 +1572,27 @@ export default function PurchasePage() {
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
+      <div className="grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4">
+        {([
           { label: "Total Purchases", value: stats.total, format: undefined, border: "border-l-slate-400", iconBg: "bg-slate-50 text-slate-600", icon: <Receipt className="h-5 w-5 sm:h-6 sm:w-6" /> },
-          { label: "Total Spend", value: stats.amount, format: rs, border: "border-l-[#044d73]", iconBg: "bg-[#044d73]/10 text-[#044d73]", icon: <Wallet className="h-5 w-5 sm:h-6 sm:w-6" /> },
+          { label: "Total Spend", value: stats.amount, format: rs, hint: "Counted in profit only once sold", split: { paid: stats.paid, due: Math.max(0, stats.amount - stats.paid) }, border: "border-l-[#044d73]", iconBg: "bg-[#044d73]/10 text-[#044d73]", icon: <Wallet className="h-5 w-5 sm:h-6 sm:w-6" /> },
           { label: "Cash Purchases", value: stats.cash, format: undefined, border: "border-l-emerald-500", iconBg: "bg-emerald-50 text-emerald-600", icon: <Banknote className="h-5 w-5 sm:h-6 sm:w-6" /> },
           { label: "Credit Purchases", value: stats.credit, format: undefined, border: "border-l-amber-500", iconBg: "bg-amber-50 text-amber-600", icon: <CreditCard className="h-5 w-5 sm:h-6 sm:w-6" /> },
-        ].map(s => (
-          <div key={s.label} className={`rounded-xl border-l-4 ${s.border} border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between`}>
-            <div>
+        ] as { label: string; value: number; format?: (n: number) => string; hint?: string; split?: { paid: number; due: number }; border: string; iconBg: string; icon: React.ReactNode }[]).map(s => (
+          <div key={s.label} className={`rounded-xl border-l-4 ${s.border} border border-slate-200 bg-white p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3`}>
+            <div className="min-w-0 flex-1">
               <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">{s.label}</p>
-              <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1 break-all">
+              <p className="text-2xl sm:text-3xl font-bold text-slate-800 mt-1">
                 <AnimatedStatValue value={s.value} format={s.format} />
               </p>
+              {s.hint && <p className="text-[11px] text-slate-400 mt-1">{s.hint}</p>}
+              {s.split && (
+                <p className="truncate text-[11px] mt-0.5" title={`Paid ${rs(s.split.paid)} · Due ${rs(s.split.due)}`}>
+                  <span className="font-semibold text-emerald-600">Paid {rs(s.split.paid)}</span>
+                  <span className="text-slate-300"> · </span>
+                  <span className="font-semibold text-amber-600">Due {rs(s.split.due)}</span>
+                </p>
+              )}
             </div>
             <div className={`flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl ${s.iconBg}`}>
               {s.icon}
@@ -2530,7 +2542,10 @@ export default function PurchasePage() {
                             value={form.partyId}
                             selectedName={form.partyName}
                             suppliers={suppliers}
-                            onSelect={(s) => setForm(p => ({ ...p, partyId: s ? s.id : "", partyName: s ? s.name : "" }))}
+                            onSelect={(s) => {
+                              if (s) setSuppliers((prev) => (prev.some((x) => x.id === s.id) ? prev : [s, ...prev]));
+                              setForm(p => ({ ...p, partyId: s ? s.id : "", partyName: s ? s.name : "" }));
+                            }}
                             onStartNewParty={handleStartNewPartyInline}
                           />
                           {form.partyId && (
@@ -2649,6 +2664,11 @@ export default function PurchasePage() {
                                       onChange={e => updateLine(line.id, { price: e.target.value === "" ? "" : Number(e.target.value) })}
                                       className="h-10 w-full min-w-[85px] rounded-lg border border-slate-200 bg-white px-3 text-base text-slate-700 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73] lg:h-9 lg:text-xs"
                                     />
+                                    {line.itemId && line.price !== "" && n(line.price) === 0 && (
+                                      <p className="mt-1 text-[10px] leading-snug text-amber-700">
+                                        Rate 0: the full sale price will count as profit
+                                      </p>
+                                    )}
                                   </td>
                                   <td className="order-7 lg:order-0 lg:py-3 lg:px-2 lg:text-center">
                                     <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">VAT</span>

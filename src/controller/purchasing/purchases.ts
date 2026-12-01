@@ -26,7 +26,7 @@ import { countAll, likePattern, offsetFor, pageOf } from "../_shared/paging";
 import { loadParty } from "../_shared/parties";
 import { recordPayment, refreshPurchasePayment, voidPaymentsFor } from "../_shared/payments";
 import { nextDocumentNumber } from "../_shared/sequences";
-import { issueStock, loadVariants, receiveStock } from "../_shared/stock";
+import { issueStock, loadVariants, lockStockLevels, receiveStock } from "../_shared/stock";
 import { landedUnitCosts, totalsOrBadRequest } from "../_shared/totals";
 import { getSettings, resolveLocationFilter, resolveLocationId } from "../_shared/tenant";
 import { toBaseUnits } from "./lines";
@@ -59,6 +59,7 @@ async function writePurchase(
       auth.organizationId,
       input.items.map((i) => i.variantId),
     );
+    await lockStockLevels(tx, auth.organizationId, locationId, input.items.map((i) => i.variantId));
 
     // receiving against a purchase order
     let orderItems = new Map<string, typeof purchaseOrderItems.$inferSelect>();

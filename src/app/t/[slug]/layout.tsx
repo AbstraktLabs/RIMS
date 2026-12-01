@@ -59,7 +59,7 @@ export default function TenantLayout({ children }: { children: React.ReactNode }
     >
       <div className="flex min-h-screen bg-zinc-50 print:block print:min-h-0 print:bg-white">
         <Sidebar />
-        <main className="min-w-0 flex-1 p-3.5 pt-[4.5rem] sm:p-5 sm:pt-[4.5rem] md:p-6 md:pt-6 print:m-0 print:w-full print:p-0">
+        <main className="@container min-w-0 flex-1 p-3.5 pt-[4.5rem] sm:p-5 sm:pt-[4.5rem] md:p-6 md:pt-6 print:m-0 print:w-full print:p-0">
           <ReadOnlyBanner />
           <TrialBanner />
           <Suspense fallback={<LoadingBlock />}>{children}</Suspense>

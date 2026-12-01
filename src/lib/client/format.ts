@@ -43,6 +43,13 @@ export function formatMoneyShort(v: unknown, f: FormatSettings) {
   return formatMoney(n, f);
 }
 
+const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+
+/** Short axis labels that stay narrow however big the totals get: 950, 12.5K, 7.9B. */
+export function formatCompact(v: unknown) {
+  return compact.format(toNum(v));
+}
+
 export function formatQty(v: unknown, unit?: string | null) {
   const n = toNum(v);
   const s = Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, "").replace(/\.$/, "");
