@@ -218,6 +218,7 @@ interface Pagination {
 interface SaleStats {
   totalCount: number;
   totalRevenue: number;
+  totalPaid: number;
   cashCount: number;
   cashRevenue: number;
   creditCount: number;
@@ -708,7 +709,7 @@ export default function SalesPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [stats, setStats] = useState<SaleStats>({
-    totalCount: 0, totalRevenue: 0, cashCount: 0, cashRevenue: 0, creditCount: 0, creditRevenue: 0,
+    totalCount: 0, totalRevenue: 0, totalPaid: 0, cashCount: 0, cashRevenue: 0, creditCount: 0, creditRevenue: 0,
   });
 
   const [search, setSearch] = useState("");
@@ -830,8 +831,9 @@ export default function SalesPage() {
         if (next.paymentType === "CASH") { cashCount += 1; cashRevenue += Number(next.grandTotal); }
         else if (next.paymentType === "CREDIT") { creditCount += 1; creditRevenue += Number(next.grandTotal); }
       }
-      return { totalCount, totalRevenue, cashCount, cashRevenue, creditCount, creditRevenue };
+      return { ...s, totalCount, totalRevenue, cashCount, cashRevenue, creditCount, creditRevenue };
     });
+    void loadStats(); // the received / due split comes from the server
   }
 
   /* ---- client-side filtering of the current page (search has no backend
@@ -1487,7 +1489,12 @@ export default function SalesPage() {
           <div className="min-w-0 flex-1">
             <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">Total Revenue</p>
             <p className="text-xl sm:text-2xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={stats.totalRevenue} format={rs} /></p>
-            <p className="text-[10px] text-slate-400 mt-0.5">after returns</p>
+            <p className="text-[10px] text-slate-400 mt-0.5">after returns, incl. tax</p>
+            <p className="truncate text-[10px] mt-0.5" title={`Received ${rs(stats.totalPaid)} · Due ${rs(Math.max(0, stats.totalRevenue - stats.totalPaid))}`}>
+              <span className="font-semibold text-emerald-600">Received {rs(stats.totalPaid)}</span>
+              <span className="text-slate-300"> · </span>
+              <span className="font-semibold text-amber-600">Due {rs(Math.max(0, stats.totalRevenue - stats.totalPaid))}</span>
+            </p>
           </div>
           <div className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-[#044d73]/10 text-[#044d73]">
             <Wallet className="h-5 w-5 sm:h-6 sm:w-6" />

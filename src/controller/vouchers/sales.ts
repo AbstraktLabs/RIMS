@@ -196,6 +196,8 @@ export async function saleVoucherStats(auth: AuthContext) {
     .select({
       totalCount: countAll,
       totalRevenue: sql<string>`coalesce(sum(${net}), 0)`,
+      // what has actually been received, never more than the invoice is now worth
+      totalPaid: sql<string>`coalesce(sum(greatest(least(${sales.paidAmount}, ${net}), 0)), 0)`,
       cashCount: sql<number>`(count(*) filter (where ${type} = 'CASH'))::int`,
       cashRevenue: sql<string>`coalesce(sum(${net}) filter (where ${type} = 'CASH'), 0)`,
       creditCount: sql<number>`(count(*) filter (where ${type} = 'CREDIT'))::int`,
@@ -207,6 +209,7 @@ export async function saleVoucherStats(auth: AuthContext) {
     stats: {
       totalCount: r.totalCount,
       totalRevenue: num(r.totalRevenue),
+      totalPaid: num(r.totalPaid),
       cashCount: r.cashCount,
       cashRevenue: num(r.cashRevenue),
       creditCount: r.creditCount,
