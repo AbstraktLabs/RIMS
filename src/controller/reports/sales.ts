@@ -33,7 +33,15 @@ export function saleLinesSql(c: ReportContext): SQL {
       join sales s on s.id = r.sale_id
       left join parties p on p.id = s.party_id
      where r.organization_id = ${c.orgId} and r.status = 'POSTED'
-       and r.return_date between ${c.range.from} and ${c.range.to} ${c.loc(sql`r.location_id`)}`;
+       and r.return_date between ${c.range.from} and ${c.range.to} ${c.loc(sql`r.location_id`)}
+    union all
+    select s.id, (s.sale_date at time zone ${c.tz})::date, s.location_id, s.party_id,
+           coalesce(p.name, s.customer_name, 'Walk-in customer'), s.created_by_user_id,
+           null::uuid, 0, s.other_charges, 0, 0, 1
+      from sales s
+      left join parties p on p.id = s.party_id
+     where s.organization_id = ${c.orgId} and s.status = 'POSTED' and s.other_charges <> 0
+       and (s.sale_date at time zone ${c.tz})::date between ${c.range.from} and ${c.range.to} ${c.loc(sql`s.location_id`)}`;
 }
 
 const GROUPS: Record<string, { key: SQL; label: SQL; joins: SQL; order: SQL }> = {

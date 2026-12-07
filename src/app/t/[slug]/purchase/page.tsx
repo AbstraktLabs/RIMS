@@ -187,6 +187,7 @@ interface PurchaseRecord {
   vatRefund: string;
   roundOff?: string;
   grandTotal: string;
+  returnedAmount?: string;
   note?: string | null;
   party?: Supplier;
   items: Array<{
@@ -1092,13 +1093,16 @@ export default function PurchasePage() {
 
   /* ---- stats ---- */
 
-  const stats = useMemo(() => ({
-    total: purchases.length,
-    amount: purchases.reduce((s, p) => s + Number(p.grandTotal || 0), 0),
-    paid: purchases.reduce((s, p) => s + Math.min(getPurchasePaymentInfo(p).paid, Number(p.grandTotal || 0)), 0),
-    cash: purchases.filter(p => p.paymentType === "CASH").length,
-    credit: purchases.filter(p => p.paymentType === "CREDIT").length,
-  }), [purchases]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stats = useMemo(() => {
+    const netOf = (p: PurchaseRecord) => Math.max(0, Number(p.grandTotal || 0) - Number(p.returnedAmount || 0));
+    return {
+      total: purchases.length,
+      amount: purchases.reduce((s, p) => s + netOf(p), 0),
+      paid: purchases.reduce((s, p) => s + Math.min(getPurchasePaymentInfo(p).paid, netOf(p)), 0),
+      cash: purchases.filter(p => p.paymentType === "CASH").length,
+      credit: purchases.filter(p => p.paymentType === "CREDIT").length,
+    };
+  }, [purchases]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---- purchase modal ---- */
 
@@ -1575,7 +1579,7 @@ export default function PurchasePage() {
       <div className="grid grid-cols-1 @md:grid-cols-2 @4xl:grid-cols-4 gap-4">
         {([
           { label: "Total Purchases", value: stats.total, format: undefined, border: "border-l-slate-400", iconBg: "bg-slate-50 text-slate-600", icon: <Receipt className="h-5 w-5 sm:h-6 sm:w-6" /> },
-          { label: "Total Spend", value: stats.amount, format: rs, hint: "Counted in profit only once sold", split: { paid: stats.paid, due: Math.max(0, stats.amount - stats.paid) }, border: "border-l-[#044d73]", iconBg: "bg-[#044d73]/10 text-[#044d73]", icon: <Wallet className="h-5 w-5 sm:h-6 sm:w-6" /> },
+          { label: "Total Spend", value: stats.amount, format: rs, hint: "after returns · counted in profit only once sold", split: { paid: stats.paid, due: Math.max(0, stats.amount - stats.paid) }, border: "border-l-[#044d73]", iconBg: "bg-[#044d73]/10 text-[#044d73]", icon: <Wallet className="h-5 w-5 sm:h-6 sm:w-6" /> },
           { label: "Cash Purchases", value: stats.cash, format: undefined, border: "border-l-emerald-500", iconBg: "bg-emerald-50 text-emerald-600", icon: <Banknote className="h-5 w-5 sm:h-6 sm:w-6" /> },
           { label: "Credit Purchases", value: stats.credit, format: undefined, border: "border-l-amber-500", iconBg: "bg-amber-50 text-amber-600", icon: <CreditCard className="h-5 w-5 sm:h-6 sm:w-6" /> },
         ] as { label: string; value: number; format?: (n: number) => string; hint?: string; split?: { paid: number; due: number }; border: string; iconBg: string; icon: React.ReactNode }[]).map(s => (

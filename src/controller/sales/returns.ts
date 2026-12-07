@@ -17,7 +17,7 @@ import {
 } from "@/db/schema";
 import type { AuthContext } from "@/lib/api/handler";
 import { badRequest, conflict, notFound } from "@/lib/errors";
-import { costStr, money, num, qtyStr, round2, round3 } from "@/lib/num";
+import { costStr, isWhole, money, num, qtyStr, round2, round3 } from "@/lib/num";
 import type { SaleReturnInput, saleReturnsQuery } from "@/lib/validation/sales";
 import { todayIn } from "../_shared/dates";
 import { countAll, likePattern, offsetFor, pageOf } from "../_shared/paging";
@@ -79,6 +79,25 @@ export async function createSaleReturn(auth: AuthContext, input: SaleReturnInput
       })
       .returning({ id: saleReturns.id });
 
+    const prevItemRows = await tx
+      .select({
+        saleItemId: saleReturnItems.saleItemId,
+        returnedTotal: sql<string>`coalesce(sum(${saleReturnItems.lineTotal}), 0)`,
+        returnedTax: sql<string>`coalesce(sum(${saleReturnItems.taxAmount}), 0)`,
+      })
+      .from(saleReturnItems)
+      .innerJoin(saleReturns, eq(saleReturns.id, saleReturnItems.saleReturnId))
+      .where(and(eq(saleReturns.saleId, sale.id), eq(saleReturns.status, "POSTED"), inArray(saleReturnItems.saleItemId, ids)))
+      .groupBy(saleReturnItems.saleItemId);
+    const prevByItem = new Map(prevItemRows.map((r) => [r.saleItemId, r]));
+    const [prevSaleRow] = await tx
+      .select({
+        returned: sql<string>`coalesce(sum(${saleReturns.grandTotal}), 0)`,
+      })
+      .from(saleReturns)
+      .where(and(eq(saleReturns.saleId, sale.id), eq(saleReturns.status, "POSTED")));
+    const prevSaleReturned = num(prevSaleRow?.returned ?? 0);
+
     let subtotal = 0;
     let taxTotal = 0;
     let costTotal = 0;
@@ -89,6 +108,9 @@ export async function createSaleReturn(auth: AuthContext, input: SaleReturnInput
       const returnable = round3(sold - num(item.quantityReturned));
       if (line.quantity > returnable + 1e-9) {
         throw badRequest(`Only ${returnable} of ${v.displayName} can still be returned`);
+      }
+      if (!v.allowDecimal && !isWhole(line.quantity)) {
+        throw badRequest(`${v.displayName} is sold in whole units`);
       }
       if (v.trackSerials) {
         if (line.serials.length !== line.quantity) {
@@ -107,11 +129,20 @@ export async function createSaleReturn(auth: AuthContext, input: SaleReturnInput
         if (linked.length !== line.serials.length) throw badRequest(`Some serial numbers weren't sold on this line`);
       }
 
-      // what the customer paid per unit, after the bill discount
+      // what the customer paid per unit, after the bill discount; the final
+      // return of a line absorbs any 0.01 rounding remainder
+      const prev = prevByItem.get(item.id);
+      const prevTax = num(prev?.returnedTax ?? 0);
+      const prevNet = sale.taxMode === "EXCLUSIVE" ? round2(num(prev?.returnedTotal ?? 0) - prevTax) : num(prev?.returnedTotal ?? 0);
+      const isFinalForLine = Math.abs(line.quantity - returnable) < 1e-6;
       const netPerUnit = (num(item.lineTotal) / sold) * billFactor;
       const taxPerUnit = num(item.taxAmount) / sold;
-      const net = round2(netPerUnit * line.quantity);
-      const tax = round2(taxPerUnit * line.quantity);
+      const net = isFinalForLine
+        ? Math.max(0, round2(round2(num(item.lineTotal) * billFactor) - prevNet))
+        : round2(netPerUnit * line.quantity);
+      const tax = isFinalForLine
+        ? Math.max(0, round2(num(item.taxAmount) - prevTax))
+        : round2(taxPerUnit * line.quantity);
       const lineTotal = sale.taxMode === "EXCLUSIVE" ? round2(net + tax) : net;
       const exTax = sale.taxMode === "INCLUSIVE" ? round2(net - tax) : net;
       subtotal += exTax;
@@ -160,7 +191,16 @@ export async function createSaleReturn(auth: AuthContext, input: SaleReturnInput
         .where(eq(saleItems.id, item.id));
     }
 
-    const grandTotal = round2(subtotal + taxTotal);
+    const goodsTotal = round2(num(sale.grandTotal) - num(sale.otherCharges));
+    const remainingGoods = Math.max(0, round2(goodsTotal - prevSaleReturned));
+    let grandTotal = round2(subtotal + taxTotal);
+    if (grandTotal > remainingGoods) {
+      const excess = round2(grandTotal - remainingGoods);
+      const subCut = Math.min(subtotal, excess);
+      subtotal = round2(subtotal - subCut);
+      taxTotal = round2(taxTotal - (excess - subCut));
+      grandTotal = remainingGoods;
+    }
 
     // how much cash can still be handed back for this sale
     const [paidRow] = await tx

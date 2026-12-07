@@ -37,7 +37,6 @@ import { useSession } from "@/lib/client/session";
 import { CriticalStockReportModal } from "@/components/pharma/CriticalStockReportModal";
 import { AnimatedStatValue } from "@/components/pharma/animated-stat-value";
 import { formatCompact } from "@/lib/client/format";
-import { ProfitWorking, type ProfitWorkingData } from "@/components/ui/profit-working";
 
 type ViewMode = "monthly" | "yearly";
 
@@ -129,7 +128,6 @@ export default function DashboardPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [stats, setStats] = useState<SummaryStats | null>(null);
-    const [working, setWorking] = useState<ProfitWorkingData | null>(null);
     const [inventoryStatus, setInventoryStatus] = useState<InventoryStatus | null>(null);
     const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
     const [watchlistPage, setWatchlistPage] = useState(1);
@@ -167,7 +165,6 @@ export default function DashboardPage() {
 
             if (summaryRes.status === "fulfilled") {
                 setStats(summaryRes.value.data.stats);
-                setWorking(summaryRes.value.data.working ?? null);
                 setInventoryStatus(summaryRes.value.data.inventoryStatus);
             }
             if (watchlistRes.status === "fulfilled") setWatchlist(watchlistRes.value.data.items ?? []);
@@ -373,10 +370,6 @@ export default function DashboardPage() {
                     </div>
                 </div>
             </div>
-
-            {stats && working && (
-                <ProfitWorking sales={stats.totalSales} netProfit={stats.netProfit} working={working} money={formatMoney} />
-            )}
 
             {/* Trend Chart + Revenue Breakdown */}
             <div className="grid grid-cols-1 @4xl:grid-cols-3 gap-6">

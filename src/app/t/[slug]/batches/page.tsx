@@ -1441,18 +1441,6 @@ export default function BatchesPage() {
                         </span>
                       </div>
                     )}
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Batch UUID</span>
-                      <span className="font-mono text-[10px] text-slate-500">
-                        {selectedBatch.batchId}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-slate-500">Product UUID</span>
-                      <span className="font-mono text-[10px] text-slate-500">
-                        {selectedBatch.productId}
-                      </span>
-                    </div>
                   </div>
 
                   {/* Contextual Action Prompt for Expired Batches */}

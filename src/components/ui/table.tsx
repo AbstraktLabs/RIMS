@@ -44,9 +44,8 @@ export function DataTable<T>({
             {columns.map((c) => (
               <th
                 key={c.key}
-                className={`whitespace-nowrap px-4 py-3 ${c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : ""} ${
-                  c.hideBelow ? hide[c.hideBelow] : ""
-                }`}
+                className={`whitespace-nowrap px-4 py-3 ${c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : ""} ${c.hideBelow ? hide[c.hideBelow] : ""
+                  }`}
               >
                 {c.header}
               </th>
@@ -80,9 +79,8 @@ export function DataTable<T>({
                 {columns.map((c) => (
                   <td
                     key={c.key}
-                    className={`px-4 py-3 align-middle ${c.align === "right" ? "text-right tabular-nums" : c.align === "center" ? "text-center" : ""} ${
-                      c.hideBelow ? hide[c.hideBelow] : ""
-                    } ${c.className ?? ""}`}
+                    className={`px-4 py-3 align-middle ${c.align === "right" ? "text-right tabular-nums" : c.align === "center" ? "text-center" : ""} ${c.hideBelow ? hide[c.hideBelow] : ""
+                      } ${c.className ?? ""}`}
                   >
                     {c.cell(r)}
                   </td>

@@ -1,10 +1,10 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { parties, payments, productVariants, products, purchaseItems, purchases, serialNumbers, stockLots, units } from "@/db/schema";
+import { parties, payments, productVariants, products, purchaseItems, purchaseReturns, purchases, serialNumbers, stockLots, units } from "@/db/schema";
 import type { AuthContext } from "@/lib/api/handler";
 import { badRequest, conflict, notFound } from "@/lib/errors";
-import { num, round2 } from "@/lib/num";
+import { num } from "@/lib/num";
 import { isoDate, money, nullableText, quantity } from "@/lib/validation/common";
 import type { PurchaseInput } from "@/lib/validation/purchasing";
 import { countAll, offsetFor } from "../_shared/paging";
@@ -124,7 +124,7 @@ async function records(where: ReturnType<typeof and>, page?: { page: number; lim
   const ids = rows.map((r) => r.p.id);
   if (!ids.length) return [];
 
-  const [items, pays] = await Promise.all([
+  const [items, pays, rets] = await Promise.all([
     db
       .select({
         id: purchaseItems.id,
@@ -161,7 +161,22 @@ async function records(where: ReturnType<typeof and>, page?: { page: number; lim
       .from(payments)
       .where(and(inArray(payments.purchaseId, ids), eq(payments.status, "POSTED")))
       .orderBy(desc(payments.paymentDate), desc(payments.createdAt)),
+    db
+      .select({
+        purchaseId: purchaseReturns.purchaseId,
+        total: sql<string>`coalesce(sum(${purchaseReturns.grandTotal}), 0)`,
+      })
+      .from(purchaseReturns)
+      .where(
+        and(
+          inArray(purchaseReturns.purchaseId, ids),
+          sql`${purchaseReturns.status} <> 'VOID'`,
+          sql`(${purchaseReturns.resolution} is null or ${purchaseReturns.resolution} <> 'REPLACEMENT')`,
+        ),
+      )
+      .groupBy(purchaseReturns.purchaseId),
   ]);
+  const returnedByPurchase = new Map(rets.map((r) => [r.purchaseId, num(r.total)]));
 
   return rows.map(({ p, ...party }) => ({
     id: p.id,
@@ -180,6 +195,7 @@ async function records(where: ReturnType<typeof and>, page?: { page: number; lim
     vatRefund: "0.00",
     roundOff: amount2(num(p.roundOff)),
     grandTotal: amount2(num(p.grandTotal)),
+    returnedAmount: amount2(returnedByPurchase.get(p.id) ?? 0),
     paidAmount: amount2(num(p.paidAmount)),
     note: p.note,
     party: {
@@ -259,18 +275,18 @@ export async function updatePurchaseVoucher(auth: AuthContext, id: string, v: Pu
   if (!old) throw notFound("Purchase");
   // the payments already made against the bill are kept
   const carried = (
-          await db
-            .select()
-            .from(payments)
-            .where(and(eq(payments.purchaseId, id), eq(payments.status, "POSTED")))
-            .orderBy(asc(payments.createdAt))
-        ).map((x) => ({
-          amount: num(x.amount),
-          method: x.method,
-          paymentDate: x.paymentDate,
-          referenceNumber: x.referenceNumber,
-          notes: x.notes,
-        }));
+    await db
+      .select()
+      .from(payments)
+      .where(and(eq(payments.purchaseId, id), eq(payments.status, "POSTED")))
+      .orderBy(asc(payments.createdAt))
+  ).map((x) => ({
+    amount: num(x.amount),
+    method: x.method,
+    paymentDate: x.paymentDate,
+    referenceNumber: x.referenceNumber,
+    notes: x.notes,
+  }));
   await updatePurchase(auth, id, toPurchaseInput(v, carried));
   return getPurchaseVoucher(auth, id);
 }
@@ -290,7 +306,8 @@ export async function setPurchasePaymentStatus(auth: AuthContext, id: string, in
     .from(purchases)
     .where(and(eq(purchases.id, id), eq(purchases.organizationId, auth.organizationId)));
   if (!p || p.status === "VOID") throw notFound("Purchase");
-  const balance = round2(num(p.grandTotal) - num(p.paidAmount));
+  const summary = await db.transaction((tx) => refreshPurchasePayment(tx, id));
+  const balance = Math.max(0, summary?.balance ?? 0);
   const method = toMethod(input.method ?? p.paymentType);
   const pay = (amount: number) =>
     addPurchasePayment(auth, id, {

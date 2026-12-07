@@ -30,7 +30,6 @@ import { api } from "@/lib/client/http";
 import { useSession } from "@/lib/client/session";
 import { AnimatedStatValue } from "@/components/pharma/animated-stat-value";
 import { formatCompact } from "@/lib/client/format";
-import { ProfitWorking, type ProfitWorkingData } from "@/components/ui/profit-working";
 
 /* ------------------------------------------------------------------ */
 /* Types — mirror the analytics controller's return shapes             */
@@ -40,7 +39,6 @@ interface SummaryCards {
     revenue: number;
     totalExpense: number;
     netProfit: number;
-    working?: ProfitWorkingData;
 }
 
 interface BreakdownRow {
@@ -326,10 +324,6 @@ export default function AnalyticsPage() {
                     </div>
                 </div>
             </div>
-
-            {stats.working && (
-                <ProfitWorking sales={stats.revenue} netProfit={stats.netProfit} working={stats.working} money={money} />
-            )}
 
             {/* Trend chart + expense split */}
             <div className="grid grid-cols-1 @4xl:grid-cols-3 gap-4">

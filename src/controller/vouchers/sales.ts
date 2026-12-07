@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { parties, payments, productVariants, products, saleItems, saleReturns, sales, serialNumbers, stockLots, units } from "@/db/schema";
 import type { AuthContext } from "@/lib/api/handler";
 import { badRequest, conflict, notFound } from "@/lib/errors";
-import { num, round2 } from "@/lib/num";
+import { num } from "@/lib/num";
 import { isoDate, money, nullableText, quantity } from "@/lib/validation/common";
 import type { SaleInput } from "@/lib/validation/sales";
 import { countAll, offsetFor } from "../_shared/paging";
@@ -57,12 +57,8 @@ function toSaleInput(v: SaleVoucherInput, carried: CarriedPayment[] | null): Sal
     items.map((l) => ({ quantity: l.quantity, unitPrice: l.unitPrice, discount: 0, taxRate: l.taxRate })),
     doc,
   );
-  const pays: CarriedPayment[] =
-    v.paymentType === "CREDIT"
-      ? capPayments(carried ?? [], grandTotal)
-      : grandTotal > 0
-        ? [{ amount: grandTotal, method: toMethod(v.paymentType), referenceNumber: null }]
-        : [];
+  // new sales start Unpaid regardless of payment type; edits keep any payments already recorded
+  const pays: CarriedPayment[] = capPayments(carried ?? [], grandTotal);
   return {
     channel: "INVOICE",
     partyId: v.partyId ?? undefined,
@@ -235,16 +231,13 @@ export async function updateSaleVoucher(auth: AuthContext, id: string, v: SaleVo
     .from(sales)
     .where(and(eq(sales.id, id), eq(sales.organizationId, auth.organizationId)));
   if (!old) throw notFound("Sale");
-  const carried =
-    old.paymentType === "CREDIT"
-      ? (
-          await db
-            .select()
-            .from(payments)
-            .where(and(eq(payments.saleId, id), eq(payments.status, "POSTED")))
-            .orderBy(asc(payments.createdAt))
-        ).map((x) => ({ amount: num(x.amount), method: x.method, referenceNumber: x.referenceNumber }))
-      : null;
+  const carried = (
+    await db
+      .select()
+      .from(payments)
+      .where(and(eq(payments.saleId, id), eq(payments.status, "POSTED")))
+      .orderBy(asc(payments.createdAt))
+  ).map((x) => ({ amount: num(x.amount), method: x.method, referenceNumber: x.referenceNumber }));
   await updateSale(auth, id, toSaleInput(v, carried));
   return getSaleVoucher(auth, id);
 }
@@ -260,7 +253,8 @@ export async function setSalePaymentStatus(auth: AuthContext, id: string, input:
     .from(sales)
     .where(and(eq(sales.id, id), eq(sales.organizationId, auth.organizationId)));
   if (!s || s.status === "VOID") throw notFound("Sale");
-  const balance = round2(num(s.grandTotal) - num(s.paidAmount));
+  const summary = await db.transaction((tx) => refreshSalePayment(tx, id));
+  const balance = Math.max(0, summary?.balance ?? 0);
   const method = toMethod(input.method ?? s.paymentType);
   const pay = (amount: number) =>
     addSalePayment(auth, id, {

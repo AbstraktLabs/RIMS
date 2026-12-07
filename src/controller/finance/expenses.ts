@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { financeCategories, productVariants, products, purchaseItems, purchases } from "@/db/schema";
+import { financeCategories, financeEntries, productVariants, products, purchaseItems, purchaseReturns, purchases } from "@/db/schema";
 import type { AuthContext } from "@/lib/api/handler";
-import { num } from "@/lib/num";
+import { num, round2 } from "@/lib/num";
 import { isoDate, money, nullableText, uuid } from "@/lib/validation/common";
 import { resolveLocationId } from "../_shared/tenant";
 import {
@@ -82,13 +82,15 @@ export const deleteExpenseCategory = deleteFinanceCategory;
 
 async function listInventorySpend(auth: AuthContext, q: z.infer<typeof expenseQuery>) {
   const locationId = await resolveLocationId(db, auth);
+  const returnedSql = sql`coalesce((select sum(r.grand_total) from ${purchaseReturns} r where r.purchase_id = ${purchases.id} and r.status <> 'VOID' and (r.resolution is null or r.resolution <> 'REPLACEMENT')), 0)`;
+  const netPurchaseSql = sql`greatest(${purchases.grandTotal} - ${returnedSql}, 0)`;
   const rows = await db
     .select({
       id: purchases.id,
       number: purchases.number,
       supplierInvoiceNumber: purchases.supplierInvoiceNumber,
       purchaseDate: purchases.purchaseDate,
-      grandTotal: purchases.grandTotal,
+      netTotal: netPurchaseSql,
       note: purchases.note,
     })
     .from(purchases)
@@ -97,6 +99,7 @@ async function listInventorySpend(auth: AuthContext, q: z.infer<typeof expenseQu
         eq(purchases.organizationId, auth.organizationId),
         eq(purchases.locationId, locationId),
         eq(purchases.status, "POSTED"),
+        sql`${netPurchaseSql} > 0`,
         q.startDate ? gte(purchases.purchaseDate, q.startDate) : undefined,
         q.endDate ? lte(purchases.purchaseDate, q.endDate) : undefined,
       ),
@@ -129,7 +132,7 @@ async function listInventorySpend(auth: AuthContext, q: z.infer<typeof expenseQu
       categoryId: null as string | null,
       description: `Purchase (Invoice ${inv})${shown ? ` — ${shown}${extra}` : ""}`,
       note: p.note,
-      amount: num(p.grandTotal).toFixed(2),
+      amount: num(p.netTotal as string).toFixed(2),
       expenseDate: p.purchaseDate,
       category: { id: "__inventory", name: "Inventory" },
       source: "inventory" as const,
@@ -137,11 +140,53 @@ async function listInventorySpend(auth: AuthContext, q: z.infer<typeof expenseQu
   });
 }
 
+async function expenseStats(auth: AuthContext) {
+  const locationId = await resolveLocationId(db, auth);
+  const [[m], [inv]] = await Promise.all([
+    db
+      .select({
+        count: sql<number>`count(*)::int`,
+        amount: sql<string>`coalesce(sum(${financeEntries.amount}), 0)`,
+      })
+      .from(financeEntries)
+      .where(
+        and(
+          eq(financeEntries.organizationId, auth.organizationId),
+          eq(financeEntries.locationId, locationId),
+          eq(financeEntries.kind, "EXPENSE"),
+        ),
+      ),
+    db
+      .select({
+        count: sql<number>`count(*) filter (where greatest(${purchases.grandTotal} - coalesce((select sum(r.grand_total) from ${purchaseReturns} r where r.purchase_id = ${purchases.id} and r.status <> 'VOID' and (r.resolution is null or r.resolution <> 'REPLACEMENT')), 0), 0) > 0)::int`,
+        amount: sql<string>`coalesce(sum(greatest(${purchases.grandTotal} - coalesce((select sum(r.grand_total) from ${purchaseReturns} r where r.purchase_id = ${purchases.id} and r.status <> 'VOID' and (r.resolution is null or r.resolution <> 'REPLACEMENT')), 0), 0)), 0)`,
+      })
+      .from(purchases)
+      .where(
+        and(
+          eq(purchases.organizationId, auth.organizationId),
+          eq(purchases.locationId, locationId),
+          eq(purchases.status, "POSTED"),
+        ),
+      ),
+  ]);
+  const manualAmount = round2(num(m.amount));
+  const inventoryAmount = round2(num(inv.amount));
+  return {
+    totalCount: m.count + inv.count,
+    totalAmount: round2(manualAmount + inventoryAmount),
+    manualCount: m.count,
+    manualAmount,
+    inventoryCount: inv.count,
+    inventoryAmount,
+  };
+}
+
 export async function listExpenses(auth: AuthContext, q: z.infer<typeof expenseQuery>) {
   const wantManual = q.categoryId !== "__inventory";
   const wantInventory = !q.categoryId || q.categoryId === "__inventory";
 
-  const [manualRes, invRows] = await Promise.all([
+  const [manualRes, invRows, stats] = await Promise.all([
     wantManual
       ? listFinanceEntries(auth, {
           kind: "EXPENSE",
@@ -153,6 +198,7 @@ export async function listExpenses(auth: AuthContext, q: z.infer<typeof expenseQ
         } as Parameters<typeof listFinanceEntries>[1])
       : Promise.resolve({ items: [] }),
     wantInventory ? listInventorySpend(auth, q) : Promise.resolve([]),
+    expenseStats(auth),
   ]);
 
   const combined = [
@@ -164,6 +210,7 @@ export async function listExpenses(auth: AuthContext, q: z.infer<typeof expenseQ
   const start = (q.page - 1) * q.limit;
   return {
     expenses: combined.slice(start, start + q.limit),
+    stats,
     pagination: { page: q.page, limit: q.limit, total, totalPages: Math.max(1, Math.ceil(total / q.limit)) },
   };
 }

@@ -3,7 +3,16 @@ import { z } from "zod";
 // Shared Zod building blocks.
 
 export const uuid = z.string().uuid();
-export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+function isValidCalendarDate(v: string): boolean {
+  const [y, m, d] = v.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+export const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+  .refine(isValidCalendarDate, "Invalid calendar date");
 export const optionalText = (max: number) =>
   z
     .string()

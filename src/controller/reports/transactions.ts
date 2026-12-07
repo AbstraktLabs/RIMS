@@ -69,6 +69,10 @@ export async function listTransactions(auth: AuthContext, q: z.infer<typeof tran
     ${q.search ? sql` and (f0.number ilike ${likePattern(q.search)} or f0.party ilike ${likePattern(q.search)} or f0.detail ilike ${likePattern(q.search)})` : sql``}`;
   const feed = sql`(select * from (${feedSql(c)}) f0 ${filters}) f`;
 
+  // Unfiltered summary counts actual cash/money movements (PAYMENT, INCOME, EXPENSE)
+  // so documents (SALE, PURCHASE, returns) and their payments aren't double-counted.
+  const moneyOnly = q.type ? sql`` : sql` and f.type in ('PAYMENT', 'INCOME', 'EXPENSE')`;
+
   const [items, [t]] = await Promise.all([
     rows<Record<string, string | null>>(sql`
       select f.*, l.name as location from ${feed} left join locations l on l.id = f.location_id
@@ -76,8 +80,8 @@ export async function listTransactions(auth: AuthContext, q: z.infer<typeof tran
       limit ${q.limit} offset ${offsetFor(q.page, q.limit)}`),
     rows<Record<string, string>>(sql`
       select count(*)::int as total,
-             coalesce(sum(f.amount) filter (where f.flow = 'IN' and f.status not in ('VOID')), 0) as total_in,
-             coalesce(sum(f.amount) filter (where f.flow = 'OUT' and f.status not in ('VOID')), 0) as total_out
+             coalesce(sum(f.amount) filter (where f.flow = 'IN' and f.status not in ('VOID')${moneyOnly}), 0) as total_in,
+             coalesce(sum(f.amount) filter (where f.flow = 'OUT' and f.status not in ('VOID')${moneyOnly}), 0) as total_out
         from ${feed}`),
   ]);
 

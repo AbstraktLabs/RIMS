@@ -415,11 +415,9 @@ export default function ExpensesPage() {
 
   const loadStats = useCallback(async () => {
     try {
-      const res = await api.get("/api/expenses", {
-        params: { page: 1, limit: STATS_FETCH_LIMIT },
-      });
-      const all: ApiExpense[] = res.data.expenses;
-      setStats(computeStats(all));
+      const res = await api.get("/api/expenses", { params: { page: 1, limit: 1 } });
+      if (res.data.stats) setStats(res.data.stats);
+      else setStats(computeStats(res.data.expenses));
     } catch {
       // Non-critical — leave previously computed stats displayed.
     }
