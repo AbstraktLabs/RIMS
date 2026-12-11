@@ -56,4 +56,7 @@ export async function cached<T>(key: string, ttlSeconds: number, load: () => Pro
 
 export const cacheKeys = {
   orgStatus: (orgId: string) => `rims:org:${orgId}:status`,
+  orgSettings: (orgId: string) => `rims:org:${orgId}:settings`,
+  location: (orgId: string, locId: string) => `rims:org:${orgId}:loc:${locId}`,
+  defaultLocation: (orgId: string) => `rims:org:${orgId}:loc:default`,
 };

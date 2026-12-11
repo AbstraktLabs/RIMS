@@ -15,6 +15,7 @@ import {
   users,
 } from "@/db/schema";
 import { badRequest, conflict, notFound } from "@/lib/errors";
+import { cacheDel, cacheKeys } from "@/lib/cache";
 import { deleteImage, uploadImage } from "@/lib/upload/cloudinary";
 import type {
   createLocationSchema,
@@ -51,6 +52,7 @@ export async function updateBusiness(auth: AuthContext, input: z.infer<typeof up
       await tx.update(organizationSettings).set(input.settings).where(eq(organizationSettings.organizationId, orgId));
     }
   });
+  await cacheDel(cacheKeys.orgSettings(orgId));
   return loadBusiness(orgId);
 }
 
@@ -121,7 +123,7 @@ async function clearDefault(tx: Tx, orgId: string) {
 
 export async function createLocation(auth: AuthContext, input: z.infer<typeof createLocationSchema>) {
   const { login, ...fields } = input;
-  return db.transaction(async (tx) => {
+  const res = await db.transaction(async (tx) => {
     if (fields.isDefault) await clearDefault(tx, auth.organizationId);
     const [row] = await tx
       .insert(locations)
@@ -130,10 +132,12 @@ export async function createLocation(auth: AuthContext, input: z.infer<typeof cr
     const saved = login ? await saveLocationLogin(tx, auth.organizationId, row.id, login) : null;
     return { location: { ...row, loginEmail: saved?.login.email ?? null, loginName: saved?.login.name ?? null } };
   });
+  await cacheDel(cacheKeys.defaultLocation(auth.organizationId));
+  return res;
 }
 
 export async function updateLocation(auth: AuthContext, id: string, input: z.infer<typeof updateLocationSchema>) {
-  return db.transaction(async (tx) => {
+  const res = await db.transaction(async (tx) => {
     const loc = await tx.query.locations.findFirst({
       where: and(eq(locations.id, id), eq(locations.organizationId, auth.organizationId)),
     });
@@ -153,6 +157,11 @@ export async function updateLocation(auth: AuthContext, id: string, input: z.inf
     const [row] = await tx.update(locations).set(input).where(eq(locations.id, id)).returning();
     return { location: row };
   });
+  await Promise.all([
+    cacheDel(cacheKeys.location(auth.organizationId, id)),
+    cacheDel(cacheKeys.defaultLocation(auth.organizationId)),
+  ]);
+  return res;
 }
 
 async function assertLocationEmpty(tx: Tx, id: string) {

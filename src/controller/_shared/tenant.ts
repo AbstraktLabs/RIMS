@@ -1,17 +1,23 @@
 import { and, eq } from "drizzle-orm";
-import type { DbOrTx } from "@/db";
+import { db, type DbOrTx } from "@/db";
 import { locations, organizationSettings, userLocations } from "@/db/schema";
 import type { AuthContext } from "@/lib/api/handler";
+import { cached, cacheKeys } from "@/lib/cache";
 import { badRequest, forbidden, notFound } from "@/lib/errors";
 
 export type OrgSettings = typeof organizationSettings.$inferSelect;
 
 export async function getSettings(tx: DbOrTx, organizationId: string): Promise<OrgSettings> {
-  const settings = await tx.query.organizationSettings.findFirst({
-    where: eq(organizationSettings.organizationId, organizationId),
-  });
-  if (!settings) throw notFound("Business settings");
-  return settings;
+  const load = async () => {
+    const settings = await tx.query.organizationSettings.findFirst({
+      where: eq(organizationSettings.organizationId, organizationId),
+    });
+    if (!settings) throw notFound("Business settings");
+    return settings;
+  };
+  if (tx !== db) return load();
+  const s = await cached(cacheKeys.orgSettings(organizationId), 60, load);
+  return { ...s, updatedAt: new Date(s.updatedAt) };
 }
 
 /**
@@ -27,10 +33,14 @@ export async function resolveLocationId(
   const id = requested ?? auth.locationId;
 
   if (id) {
-    const loc = await tx.query.locations.findFirst({
-      where: and(eq(locations.id, id), eq(locations.organizationId, auth.organizationId)),
-      columns: { id: true, isActive: true },
-    });
+    const loadLoc = async () => {
+      const row = await tx.query.locations.findFirst({
+        where: and(eq(locations.id, id), eq(locations.organizationId, auth.organizationId)),
+        columns: { id: true, isActive: true },
+      });
+      return row ?? null;
+    };
+    const loc = tx === db ? await cached(cacheKeys.location(auth.organizationId, id), 30, loadLoc) : await loadLoc();
     if (!loc) throw notFound("Location");
     if (!loc.isActive) throw badRequest("This location is inactive");
     if (!auth.isOwner && id !== auth.locationId) {
@@ -43,12 +53,16 @@ export async function resolveLocationId(
     return loc.id;
   }
 
-  const def = await tx.query.locations.findFirst({
-    where: and(eq(locations.organizationId, auth.organizationId), eq(locations.isDefault, true)),
-    columns: { id: true },
-  });
-  if (!def) throw badRequest("No location available");
-  return def.id;
+  const loadDef = async () => {
+    const row = await tx.query.locations.findFirst({
+      where: and(eq(locations.organizationId, auth.organizationId), eq(locations.isDefault, true)),
+      columns: { id: true },
+    });
+    return row?.id ?? null;
+  };
+  const defId = tx === db ? await cached(cacheKeys.defaultLocation(auth.organizationId), 30, loadDef) : await loadDef();
+  if (!defId) throw badRequest("No location available");
+  return defId;
 }
 
 /**

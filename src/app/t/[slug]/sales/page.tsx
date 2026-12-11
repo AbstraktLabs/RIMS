@@ -1490,9 +1490,9 @@ export default function SalesPage() {
             <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">Total Revenue</p>
             <p className="text-xl sm:text-2xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={stats.totalRevenue} format={rs} /></p>
             <p className="text-[10px] text-slate-400 mt-0.5">after returns, incl. tax</p>
-            <p className="truncate text-[10px] mt-0.5" title={`Received ${rs(stats.totalPaid)} · Due ${rs(Math.max(0, stats.totalRevenue - stats.totalPaid))}`}>
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] mt-0.5">
               <span className="font-semibold text-emerald-600">Received {rs(stats.totalPaid)}</span>
-              <span className="text-slate-300"> · </span>
+              <span className="text-slate-300">·</span>
               <span className="font-semibold text-amber-600">Due {rs(Math.max(0, stats.totalRevenue - stats.totalPaid))}</span>
             </p>
           </div>
@@ -1513,7 +1513,7 @@ export default function SalesPage() {
           <div className="min-w-0 flex-1">
             <p className="text-[10px] sm:text-xs font-medium text-slate-400 uppercase tracking-wider">Credit Sales</p>
             <p className="text-xl sm:text-2xl font-bold text-slate-800 mt-1"><AnimatedStatValue value={stats.creditCount} /></p>
-            <p className="truncate text-[10px] text-slate-400 mt-0.5" title={rs(stats.creditRevenue)}>{rs(stats.creditRevenue)}</p>
+            <p className="text-[10px] text-slate-400 mt-0.5 break-words">{rs(stats.creditRevenue)}</p>
           </div>
           <div className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
             <CreditCard className="h-5 w-5 sm:h-6 sm:w-6" />

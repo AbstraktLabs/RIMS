@@ -19,6 +19,7 @@ import {
   FileText,
   ArrowRightLeft,
   Layers,
+  ImagePlus,
 } from "lucide-react";
 import { api, apiError } from "@/lib/client/http";
 import { useSession } from "@/lib/client/session";
@@ -123,6 +124,7 @@ export interface Item {
   hasVariants: boolean;
   variantOptions: { name: string; values: string[] }[];
   taxRateId: string | null;
+  imageUrl: string | null;
   variants: ApiVariant[];
 }
 
@@ -163,6 +165,7 @@ interface ApiItem {
   hasVariants: boolean;
   variantOptions: { name: string; values: string[] }[];
   taxRateId: string | null;
+  imageUrl: string | null;
   variants: ApiVariant[];
 }
 
@@ -225,6 +228,7 @@ function toItem(p: ApiItem): Item {
     hasVariants: p.hasVariants,
     variantOptions: p.variantOptions ?? [],
     taxRateId: p.taxRateId,
+    imageUrl: p.imageUrl ?? null,
     variants: p.variants,
   };
 }
@@ -844,6 +848,9 @@ export default function InventoryPage() {
       trackExpiry: Boolean(settings.enableExpiryTracking),
       trackSerials: Boolean(settings.enableSerialTracking),
     });
+    setPendingImageFile(null);
+    setImagePreview(null);
+    setRemoveExistingImage(false);
     setSaveError(null);
     setIsModalOpen(true);
   }
@@ -882,6 +889,9 @@ export default function InventoryPage() {
           }))
         : [],
     });
+    setPendingImageFile(null);
+    setImagePreview(item.imageUrl);
+    setRemoveExistingImage(false);
     setSaveError(null);
     setIsModalOpen(true);
   }
@@ -890,10 +900,43 @@ export default function InventoryPage() {
     setIsModalOpen(false);
     setEditingItem(null);
     setForm(EMPTY_FORM);
+    setPendingImageFile(null);
+    setImagePreview(null);
+    setRemoveExistingImage(false);
   }
 
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [removeExistingImage, setRemoveExistingImage] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  function handleImageSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+      setSaveError("Only JPEG, PNG, WebP, or GIF images are allowed.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setSaveError("Image must be 5 MB or smaller.");
+      return;
+    }
+    setSaveError(null);
+    setPendingImageFile(file);
+    setRemoveExistingImage(false);
+    const reader = new FileReader();
+    reader.onload = () => setImagePreview(typeof reader.result === "string" ? reader.result : null);
+    reader.readAsDataURL(file);
+  }
+
+  function handleImageRemove() {
+    setPendingImageFile(null);
+    setImagePreview(null);
+    setRemoveExistingImage(Boolean(editingItem?.imageUrl));
+    if (imageInputRef.current) imageInputRef.current.value = "";
+  }
 
   function setOptions(options: VariantOption[]) {
     setForm((p) => ({
@@ -982,11 +1025,28 @@ export default function InventoryPage() {
 
     setSaving(true);
     setSaveError(null);
+    let savedId: string | null = editingItem?.id ?? null;
     try {
       if (editingItem) {
         await api.put(`/api/products/${editingItem.id}`, payload);
       } else {
-        await api.post("/api/products", payload);
+        const res = await api.post<{ product: { id: string } }>("/api/products", payload);
+        savedId = res.data.product.id;
+      }
+      if (savedId && pendingImageFile) {
+        try {
+          const fd = new FormData();
+          fd.append("file", pendingImageFile);
+          await api.upload(`/api/products/${savedId}/image`, fd);
+        } catch (imgErr) {
+          setCatalogError(apiError(imgErr, "Item saved, but image upload failed."));
+        }
+      } else if (savedId && editingItem && removeExistingImage) {
+        try {
+          await api.delete(`/api/products/${savedId}/image`);
+        } catch (imgErr) {
+          setCatalogError(apiError(imgErr, "Item saved, but removing the image failed."));
+        }
       }
       closeModal();
       setReloadKey((k) => k + 1);
@@ -1208,26 +1268,39 @@ export default function InventoryPage() {
                       className="hover:bg-slate-50/80 transition-colors text-slate-700 cursor-pointer group"
                     >
                       <td className="py-3 px-4">
-                        <div className="flex flex-col">
-                          <span className="font-semibold text-slate-800 group-hover:text-[#044d73] transition-colors">
-                            {item.name}
-                          </span>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            {item.brand && (
-                              <span className="inline-flex items-center text-[10px] font-bold text-[#044d73] bg-[#044d73]/10 px-1.5 py-0.2 rounded border border-[#044d73]/20">
-                                {item.brand}
-                              </span>
-                            )}
-                            {item.alias && (
-                              <span className="text-[11px] text-slate-400">
-                                {item.alias}
-                              </span>
-                            )}
-                            {item.hasVariants && (
-                              <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 rounded">
-                                <Layers className="w-2.5 h-2.5" /> {item.variants.length} variants
-                              </span>
-                            )}
+                        <div className="flex items-center gap-3">
+                          {item.imageUrl ? (
+                            <img
+                              src={item.imageUrl}
+                              alt={item.name}
+                              className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 object-cover bg-slate-50"
+                            />
+                          ) : (
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-300">
+                              <Package className="h-4 w-4" />
+                            </div>
+                          )}
+                          <div className="flex flex-col min-w-0">
+                            <span className="font-semibold text-slate-800 group-hover:text-[#044d73] transition-colors truncate">
+                              {item.name}
+                            </span>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              {item.brand && (
+                                <span className="inline-flex items-center text-[10px] font-bold text-[#044d73] bg-[#044d73]/10 px-1.5 py-0.2 rounded border border-[#044d73]/20">
+                                  {item.brand}
+                                </span>
+                              )}
+                              {item.alias && (
+                                <span className="text-[11px] text-slate-400">
+                                  {item.alias}
+                                </span>
+                              )}
+                              {item.hasVariants && (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 rounded">
+                                  <Layers className="w-2.5 h-2.5" /> {item.variants.length} variants
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -1412,9 +1485,17 @@ export default function InventoryPage() {
               >
                 <div className="relative flex shrink-0 items-center justify-between p-6 bg-[#044d73] text-white">
                   <div className="flex items-center gap-3.5">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/10">
-                      <Package className="h-6 w-6" />
-                    </div>
+                    {viewingItem.imageUrl ? (
+                      <img
+                        src={viewingItem.imageUrl}
+                        alt={viewingItem.name}
+                        className="h-12 w-12 shrink-0 rounded-xl border border-white/20 object-cover bg-white/10"
+                      />
+                    ) : (
+                      <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/10">
+                        <Package className="h-6 w-6" />
+                      </div>
+                    )}
                     <div>
                       <div className="flex items-center gap-2">
                         <h3 className="text-xl font-semibold">
@@ -1782,6 +1863,48 @@ export default function InventoryPage() {
               className="flex min-h-0 flex-1 flex-col"
             >
               <div className="flex-1 space-y-6 overflow-y-auto p-8">
+                <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                  {imagePreview ? (
+                    <img
+                      src={imagePreview}
+                      alt={form.name || "Item preview"}
+                      className="h-16 w-16 shrink-0 rounded-xl border border-slate-200 bg-white object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-400">
+                      <ImagePlus className="h-6 w-6" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-slate-700">Item Image</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">JPEG, PNG, WebP or GIF · max 5 MB</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <input
+                        ref={imageInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        onChange={handleImageSelect}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => imageInputRef.current?.click()}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      >
+                        {imagePreview ? "Change Image" : "Upload Image"}
+                      </button>
+                      {imagePreview && (
+                        <button
+                          type="button"
+                          onClick={handleImageRemove}
+                          className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                   <Field label="Item Name" span>
                     <TextInput

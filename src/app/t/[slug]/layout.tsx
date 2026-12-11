@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { Clock, Lock } from "lucide-react";
+import { Clock, Lock, X } from "lucide-react";
 import { Sidebar } from "@/components/shell/sidebar";
 import { DotsLoader, LoadingBlock } from "@/components/ui/primitives";
 import { SessionProvider, useSession } from "@/lib/client/session";
@@ -14,12 +14,28 @@ const WARN_DAYS = 7;
 function TrialBanner() {
   const { readOnly, org } = useSession();
   const [now] = useState(() => Date.now());
-  if (readOnly || org.status !== "TRIAL" || !org.trialEndsAt) return null;
+  const storageKey = `rims:trial-banner-dismissed:${org.id}`;
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return typeof window !== "undefined" && sessionStorage.getItem(storageKey) === "1";
+    } catch {
+      return false;
+    }
+  });
+  if (readOnly || org.status !== "TRIAL" || !org.trialEndsAt || dismissed) return null;
   const ends = new Date(org.trialEndsAt);
   const days = Math.max(0, Math.ceil((ends.getTime() - now) / DAY));
   if (days > WARN_DAYS) return null; // only warn in the trial's last week
   const soon = days <= 3;
   const when = days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+  const dismiss = () => {
+    setDismissed(true);
+    try {
+      sessionStorage.setItem(storageKey, "1");
+    } catch {
+      // ignore storage errors
+    }
+  };
   return (
     <div
       className={`mb-4 flex items-center gap-2 rounded-xl border px-4 py-3 text-xs font-medium print:hidden ${
@@ -27,10 +43,18 @@ function TrialBanner() {
       }`}
     >
       <Clock className="h-4 w-4 shrink-0" />
-      <span>
+      <span className="flex-1">
         Your free trial ends {when} ({ends.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}). After that you can still view
         your data, but changes need an active plan — contact us to activate it.
       </span>
+      <button
+        type="button"
+        onClick={dismiss}
+        aria-label="Dismiss trial banner"
+        className="shrink-0 rounded p-0.5 opacity-60 transition-opacity hover:opacity-100"
+      >
+        <X className="h-4 w-4" />
+      </button>
     </div>
   );
 }

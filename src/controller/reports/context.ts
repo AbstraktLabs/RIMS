@@ -20,8 +20,10 @@ export async function reportContext(
   q: { from?: string; to?: string; locationId?: string },
   defaultDays?: number,
 ): Promise<ReportContext> {
-  const settings = await getSettings(db, auth.organizationId);
-  const locationId = await resolveLocationFilter(db, auth, q.locationId);
+  const [settings, locationId] = await Promise.all([
+    getSettings(db, auth.organizationId),
+    resolveLocationFilter(db, auth, q.locationId),
+  ]);
   return {
     orgId: auth.organizationId,
     settings,

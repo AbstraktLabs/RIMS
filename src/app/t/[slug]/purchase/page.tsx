@@ -1591,9 +1591,9 @@ export default function PurchasePage() {
               </p>
               {s.hint && <p className="text-[11px] text-slate-400 mt-1">{s.hint}</p>}
               {s.split && (
-                <p className="truncate text-[11px] mt-0.5" title={`Paid ${rs(s.split.paid)} · Due ${rs(s.split.due)}`}>
+                <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] mt-0.5">
                   <span className="font-semibold text-emerald-600">Paid {rs(s.split.paid)}</span>
-                  <span className="text-slate-300"> · </span>
+                  <span className="text-slate-300">·</span>
                   <span className="font-semibold text-amber-600">Due {rs(s.split.due)}</span>
                 </p>
               )}

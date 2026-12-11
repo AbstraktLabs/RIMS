@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { parties, payments, productVariants, products, saleItems, saleReturns, sales, serialNumbers, stockLots, units } from "@/db/schema";
 import type { AuthContext } from "@/lib/api/handler";
 import { badRequest, conflict, notFound } from "@/lib/errors";
-import { num } from "@/lib/num";
+import { num, round2 } from "@/lib/num";
 import { isoDate, money, nullableText, quantity } from "@/lib/validation/common";
 import type { SaleInput } from "@/lib/validation/sales";
 import { countAll, offsetFor } from "../_shared/paging";
@@ -57,8 +57,15 @@ function toSaleInput(v: SaleVoucherInput, carried: CarriedPayment[] | null): Sal
     items.map((l) => ({ quantity: l.quantity, unitPrice: l.unitPrice, discount: 0, taxRate: l.taxRate })),
     doc,
   );
-  // new sales start Unpaid regardless of payment type; edits keep any payments already recorded
-  const pays: CarriedPayment[] = capPayments(carried ?? [], grandTotal);
+  // new sales with a customer start Unpaid regardless of payment type; walk-in
+  // sales have no customer account so non-credit walk-ins are paid in full.
+  // Edits keep any payments already recorded (and top up walk-in increases).
+  const basePays = capPayments(carried ?? [], grandTotal);
+  const basePaid = round2(basePays.reduce((s, p) => s + p.amount, 0));
+  const pays: CarriedPayment[] =
+    !v.partyId && v.paymentType !== "CREDIT" && grandTotal - basePaid > 0.004
+      ? [...basePays, { amount: round2(grandTotal - basePaid), method: toMethod(v.paymentType), referenceNumber: null }]
+      : basePays;
   return {
     channel: "INVOICE",
     partyId: v.partyId ?? undefined,

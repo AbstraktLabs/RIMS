@@ -47,6 +47,7 @@ export async function listItems(auth: AuthContext) {
       hasVariants: products.hasVariants,
       variantOptions: products.variantOptions,
       taxRateId: products.taxRateId,
+      imageUrl: products.imageUrl,
       createdAt: products.createdAt,
       totalBatches: sql<number>`(select count(*)::int from ${stockLots} l join ${productVariants} v on v.id = l.variant_id
         where v.product_id = ${qcol(products.id)} and l.location_id = ${locationId} and l.quantity_available > 0)`,

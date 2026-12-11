@@ -18,7 +18,9 @@ export async function dashboard(auth: AuthContext, q: z.infer<typeof dashboardQu
   const posted = sql`s.organization_id = ${c.orgId} and s.status = 'POSTED' ${c.loc(sql`s.location_id`)}`;
   const threshold = sql`coalesce(v.low_stock_threshold, pr.low_stock_threshold)`;
 
-  const [[k], trend, top, recent, methods, [bal], [pending]] = await Promise.all([
+  const mc: typeof c = { ...c, range: { from: monthStart, to: today } };
+
+  const [[k], trend, top, recent, methods, [bal], [pending], monthProfitRows] = await Promise.all([
     rows<Record<string, string>>(sql`
       select
         (select count(*) from sales s where ${posted} and ${saleDay} = ${today}) as today_count,
@@ -79,17 +81,18 @@ export async function dashboard(auth: AuthContext, q: z.infer<typeof dashboardQu
         (select count(*) from sales s where ${posted} and s.payment_status <> 'PAID' and s.due_date < ${today}) as overdue_sales,
         (select count(*) from purchases pu where pu.organization_id = ${c.orgId} and pu.status = 'POSTED' and pu.payment_status <> 'PAID'
            and pu.due_date < ${today} ${c.loc(sql`pu.location_id`)}) as overdue_purchases`),
+    showCost
+      ? rows<{ revenue: string; cost: string }>(
+          sql`select coalesce(sum(revenue), 0) as revenue, coalesce(sum(cost), 0) as cost from (${saleLinesSql(mc)}) l`,
+        )
+      : Promise.resolve([] as { revenue: string; cost: string }[]),
   ]);
 
   // month gross profit (line level, net of returns)
   let monthProfit: { revenue: number; cost: number; grossProfit: number } | undefined;
-  if (showCost) {
-    const mc = { ...c, range: { from: monthStart, to: today } };
-    const [p] = await rows<{ revenue: string; cost: string }>(
-      sql`select coalesce(sum(revenue), 0) as revenue, coalesce(sum(cost), 0) as cost from (${saleLinesSql(mc)}) l`,
-    );
-    const revenue = round2(num(p.revenue));
-    const cost = round2(num(p.cost));
+  if (showCost && monthProfitRows[0]) {
+    const revenue = round2(num(monthProfitRows[0].revenue));
+    const cost = round2(num(monthProfitRows[0].cost));
     monthProfit = { revenue, cost, grossProfit: round2(revenue - cost) };
   }
 
